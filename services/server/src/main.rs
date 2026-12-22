@@ -50,7 +50,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "Starting Diin Forex Trading Server"
     );
 
-    let _pg_pool = db::init_postgres_if_configured(cfg.database_url.as_deref()).await;
+    let pg_pool = db::init_postgres_if_configured(cfg.database_url.as_deref()).await;
 
     let instruments = default_instruments();
     let symbols: Vec<_> = instruments.iter().map(|i| i.symbol.clone()).collect();
@@ -107,15 +107,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     state.seed_demo_data().await;
-    let _ = db::load_local_snapshot_if_present(&oms).await;
+    let _ = db::load_durable_state(&oms, pg_pool.as_ref()).await;
 
-    // Periodic durable OMS checkpoint so restart never loses orders or idempotency keys
+    // Periodic durable checkpoint to PostgreSQL (if configured) + local atomic snapshot
     {
         let oms_ckpt = Arc::clone(&oms);
+        let state_ckpt = Arc::clone(&state);
+        let agg_ckpt = Arc::clone(&aggregator);
+        let pg_pool_ckpt = pg_pool.clone();
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                db::save_local_snapshot(&oms_ckpt).await;
+                let instruments = agg_ckpt.list_instruments().await;
+                db::save_durable_state(
+                    &oms_ckpt,
+                    &state_ckpt.users,
+                    &instruments,
+                    pg_pool_ckpt.as_ref(),
+                )
+                .await;
             }
         });
     }
@@ -331,6 +341,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let limiter = rate_limit::RateLimiter::new(30, 15);
 
+    let oms_shutdown = Arc::clone(&oms);
+    let state_shutdown = Arc::clone(&state);
+    let agg_shutdown = Arc::clone(&aggregator);
+    let pg_pool_shutdown = pg_pool.clone();
+
     let app = Router::new()
         .nest("/api/v1", api_v1)
         .route(
@@ -356,6 +371,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let addr: SocketAddr = format!("{}:{}", cfg.host, cfg.port).parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!(%addr, "Axum API server listening");
-    axum::serve(listener, app).await?;
+    axum::serve(listener, app)
+        .with_graceful_shutdown(async move {
+            let _ = tokio::signal::ctrl_c().await;
+            tracing::info!("Shutdown signal received; flushing durable database state");
+        })
+        .await?;
+
+    let instruments = agg_shutdown.list_instruments().await;
+    db::save_durable_state(
+        &oms_shutdown,
+        &state_shutdown.users,
+        &instruments,
+        pg_pool_shutdown.as_ref(),
+    )
+    .await;
     Ok(())
 }

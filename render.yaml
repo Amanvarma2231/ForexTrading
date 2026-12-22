@@ -13,6 +13,8 @@ services:
         value: "true"
       - key: JWT_SECRET
         generateValue: true
+      - key: OMS_SNAPSHOT_PATH
+        value: data/oms_snapshot.json
       - key: DATABASE_URL
         fromDatabase:
           name: diinfx-db
