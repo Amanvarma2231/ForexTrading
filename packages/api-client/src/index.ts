@@ -44,7 +44,11 @@ export class ForexApiClient {
   private accessToken: string | null = null;
   private refreshToken: string | null = null;
 
-  constructor(private readonly baseUrl: string) {}
+  constructor(private baseUrl: string) {}
+
+  setBaseUrl(url: string) {
+    this.baseUrl = url.replace(/\/$/, "");
+  }
 
   setTokens(accessToken: string | null, refreshToken: string | null) {
     this.accessToken = accessToken;

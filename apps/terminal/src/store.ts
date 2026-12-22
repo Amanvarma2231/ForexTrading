@@ -32,7 +32,13 @@ export interface IndicatorConfig {
   macd: boolean;
 }
 
-const API_BASE = (() => {
+function resolveInitialApiBase(): string {
+  try {
+    const saved = localStorage.getItem("diinfx_api_url");
+    if (saved) return saved.replace(/\/$/, "");
+  } catch {
+    // ignore
+  }
   const envUrl = (import.meta as unknown as { env?: Record<string, string> }).env
     ?.VITE_API_URL;
   if (envUrl) return envUrl.replace(/\/$/, "");
@@ -44,9 +50,9 @@ const API_BASE = (() => {
     return origin;
   }
   return "http://127.0.0.1:8080";
-})();
+}
 
-export const apiClient = new ForexApiClient(API_BASE);
+export const apiClient = new ForexApiClient(resolveInitialApiBase());
 
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -343,7 +349,7 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
           }
         };
 
-        const wsBase = API_BASE.replace(/^http/, "ws");
+        const wsBase = apiClient.getBaseUrl().replace(/^http/, "ws");
         const symbols = get().instruments.map((i) => i.symbol);
         await invoke("start_market_stream", {
           wsBaseUrl: wsBase,
@@ -358,7 +364,7 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
       }
     }
 
-    const wsBase = API_BASE.replace(/^http/, "ws");
+    const wsBase = apiClient.getBaseUrl().replace(/^http/, "ws");
     const seqParam = get().lastSeq > 0 ? `&last_seq=${get().lastSeq}` : "";
     const ws = new WebSocket(
       `${wsBase}/api/v1/ws?token=${encodeURIComponent(token)}&rate_ms=50${seqParam}`,

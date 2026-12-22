@@ -53,6 +53,7 @@ export function App() {
   const [authed, setAuthed] = useState(false);
   const [email, setEmail] = useState("admin@diin.dev");
   const [password, setPassword] = useState("Admin@2026");
+  const [apiUrl, setApiUrl] = useState(client.getBaseUrl());
   const [loginError, setLoginError] = useState<string | null>(null);
   const [section, setSection] = useState<Section>("risk");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -115,6 +116,9 @@ export function App() {
     e.preventDefault();
     setLoginError(null);
     try {
+      if (apiUrl.trim()) {
+        client.setBaseUrl(apiUrl.trim());
+      }
       const res = await client.login({
         email,
         password,
@@ -170,6 +174,15 @@ export function App() {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <span style={{ fontSize: 11, color: "var(--muted)" }}>Backend API URL</span>
+            <input
+              className="input mono"
+              value={apiUrl}
+              onChange={(e) => setApiUrl(e.target.value)}
+              placeholder="http://127.0.0.1:8080"
             />
           </label>
           <button className="btn btn-green" type="submit" style={{ justifyContent: "center" }}>

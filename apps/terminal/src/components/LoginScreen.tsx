@@ -9,6 +9,8 @@ export function LoginScreen() {
   const [password, setPassword] = useState("Trader@2026");
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
   const [totpCode, setTotpCode] = useState("");
+  const [apiUrl, setApiUrl] = useState(apiClient.getBaseUrl());
+  const [showServerCfg, setShowServerCfg] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -17,6 +19,15 @@ export function LoginScreen() {
     setError(null);
     setLoading(true);
     try {
+      const cleaned = apiUrl.trim().replace(/\/$/, "");
+      if (cleaned) {
+        apiClient.setBaseUrl(cleaned);
+        try {
+          localStorage.setItem("diinfx_api_url", cleaned);
+        } catch {
+          // ignore
+        }
+      }
       const res = await apiClient.login({
         email,
         password,
@@ -140,6 +151,34 @@ export function LoginScreen() {
                 required
               />
             </label>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <button
+                type="button"
+                className="btn"
+                style={{ padding: "3px 8px", fontSize: 11 }}
+                onClick={() => setShowServerCfg((v) => !v)}
+              >
+                {showServerCfg ? "Hide Backend URL" : "Backend API URL"}
+              </button>
+              <span className="mono" style={{ fontSize: 10, color: "var(--text-3)" }}>
+                {apiUrl}
+              </span>
+            </div>
+
+            {showServerCfg && (
+              <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <span style={{ fontSize: 11, color: "var(--text-2)" }}>
+                  Rust Backend URL (Render / Fly.io / Local)
+                </span>
+                <input
+                  className="input mono"
+                  value={apiUrl}
+                  onChange={(e) => setApiUrl(e.target.value)}
+                  placeholder="https://diinfx-server.onrender.com"
+                />
+              </label>
+            )}
+
             <button
               className="btn btn-buy"
               type="submit"
