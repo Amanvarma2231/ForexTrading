@@ -82,7 +82,14 @@ pub async fn update_user(
 
     state
         .oms
-        .append_audit(&claims.sub, &claims.role, "ADMIN_UPDATE_USER", "user", &id, "{}".into())
+        .append_audit(
+            &claims.sub,
+            &claims.role,
+            "ADMIN_UPDATE_USER",
+            "user",
+            &id,
+            "{}".into(),
+        )
         .await;
     Ok(Json(GenericOkResponse {
         ok: true,
@@ -130,7 +137,14 @@ pub async fn update_instrument(
     state.oms.aggregator.upsert_instrument(inst).await;
     state
         .oms
-        .append_audit(&claims.sub, &claims.role, "ADMIN_UPDATE_INSTRUMENT", "instrument", &sym, "{}".into())
+        .append_audit(
+            &claims.sub,
+            &claims.role,
+            "ADMIN_UPDATE_INSTRUMENT",
+            "instrument",
+            &sym,
+            "{}".into(),
+        )
         .await;
     Ok(Json(GenericOkResponse {
         ok: true,
@@ -186,7 +200,14 @@ pub async fn update_risk_limits(
     }
     state
         .oms
-        .append_audit(&claims.sub, &claims.role, "ADMIN_UPDATE_RISK", "risk_policy", "global", "{}".into())
+        .append_audit(
+            &claims.sub,
+            &claims.role,
+            "ADMIN_UPDATE_RISK",
+            "risk_policy",
+            "global",
+            "{}".into(),
+        )
         .await;
     get_risk_limits(State(state), AuthUser(claims)).await
 }
@@ -206,7 +227,11 @@ pub async fn toggle_kill_switch(
             "KILL_SWITCH_TOGGLE",
             "risk_policy",
             "global",
-            format!("{{\"active\":{},\"reason\":\"{}\"}}", req.active, req.reason.replace('"', "")),
+            format!(
+                "{{\"active\":{},\"reason\":\"{}\"}}",
+                req.active,
+                req.reason.replace('"', "")
+            ),
         )
         .await;
 
@@ -268,7 +293,11 @@ pub async fn toggle_lp(
     Json(req): Json<LpToggleRequest>,
 ) -> Result<Json<GenericOkResponse>, AppError> {
     require_admin(&claims)?;
-    let ok = state.oms.aggregator.set_lp_enabled(&lp_id, req.enabled).await;
+    let ok = state
+        .oms
+        .aggregator
+        .set_lp_enabled(&lp_id, req.enabled)
+        .await;
     if !ok {
         return Err(AppError::not_found(format!("LP {lp_id} not found")));
     }
@@ -298,9 +327,12 @@ pub async fn get_exposure(
     let mut map: HashMap<String, (Decimal, Decimal, Decimal, Decimal)> = HashMap::new();
 
     for p in positions {
-        let entry = map
-            .entry(p.symbol.to_string())
-            .or_insert((Decimal::ZERO, Decimal::ZERO, Decimal::ZERO, Decimal::ZERO));
+        let entry = map.entry(p.symbol.to_string()).or_insert((
+            Decimal::ZERO,
+            Decimal::ZERO,
+            Decimal::ZERO,
+            Decimal::ZERO,
+        ));
         match p.side {
             Side::Buy => entry.0 += p.volume,
             Side::Sell => entry.1 += p.volume,
@@ -318,14 +350,16 @@ pub async fn get_exposure(
 
     let mut rows: Vec<ExposureRowDto> = map
         .into_iter()
-        .map(|(symbol, (long_lots, short_lots, net_notional, pnl))| ExposureRowDto {
-            symbol,
-            long_lots: long_lots.round_dp(2).to_string(),
-            short_lots: short_lots.round_dp(2).to_string(),
-            net_lots: (long_lots - short_lots).round_dp(2).to_string(),
-            net_notional_usd: net_notional.round_dp(2).to_string(),
-            unrealized_pnl: pnl.round_dp(2).to_string(),
-        })
+        .map(
+            |(symbol, (long_lots, short_lots, net_notional, pnl))| ExposureRowDto {
+                symbol,
+                long_lots: long_lots.round_dp(2).to_string(),
+                short_lots: short_lots.round_dp(2).to_string(),
+                net_lots: (long_lots - short_lots).round_dp(2).to_string(),
+                net_notional_usd: net_notional.round_dp(2).to_string(),
+                unrealized_pnl: pnl.round_dp(2).to_string(),
+            },
+        )
         .collect();
     rows.sort_by(|a, b| a.symbol.cmp(&b.symbol));
     Ok(Json(rows))
@@ -353,7 +387,7 @@ pub async fn list_audit_log(
             created_at: a.created_at,
         })
         .collect();
-    logs.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    logs.sort_by_key(|a| std::cmp::Reverse(a.created_at));
     Ok(Json(logs))
 }
 
@@ -394,7 +428,11 @@ pub async fn get_reconciliation(
         total_net_exposure_usd: total_exposure_usd.round_dp(2).to_string(),
         unmatched_orders,
         ledger_balanced: balanced,
-        status: if balanced { "RECONCILED".into() } else { "ATTENTION_REQUIRED".into() },
+        status: if balanced {
+            "RECONCILED".into()
+        } else {
+            "ATTENTION_REQUIRED".into()
+        },
     }))
 }
 

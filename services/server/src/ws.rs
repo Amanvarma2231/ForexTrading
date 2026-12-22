@@ -43,9 +43,7 @@ pub async fn ws_handler(
     }
 
     state.metrics.ws_connections.inc();
-    Ok(ws.on_upgrade(move |socket| {
-        handle_socket(socket, state, claims.account_id, query)
-    }))
+    Ok(ws.on_upgrade(move |socket| handle_socket(socket, state, claims.account_id, query)))
 }
 
 async fn handle_socket(
@@ -84,10 +82,12 @@ async fn handle_socket(
                             .as_deref()
                             .map(|a| a == account_id || a == "*")
                             .unwrap_or(true)
+                        && sender
+                            .send(Message::Text(item.json_payload.clone()))
+                            .await
+                            .is_err()
                     {
-                        if sender.send(Message::Text(item.json_payload.clone().into())).await.is_err() {
-                            return;
-                        }
+                        return;
                     }
                 }
                 replayed = true;
@@ -97,7 +97,7 @@ async fn handle_socket(
 
     if !replayed {
         let snapshot_msg = build_snapshot_json(&state, &account_id).await;
-        if sender.send(Message::Text(snapshot_msg.into())).await.is_err() {
+        if sender.send(Message::Text(snapshot_msg)).await.is_err() {
             return;
         }
     }
@@ -150,7 +150,7 @@ async fn handle_socket(
     loop {
         tokio::select! {
             Some(pong) = pong_rx.recv() => {
-                if sender.send(Message::Text(pong.into())).await.is_err() {
+                if sender.send(Message::Text(pong)).await.is_err() {
                     break;
                 }
             }
@@ -180,7 +180,7 @@ async fn handle_socket(
                         last_quote_sent.insert(sym.clone(), Instant::now());
                     }
                 }
-                if sender.send(Message::Text(evt.json_payload.into())).await.is_err() {
+                if sender.send(Message::Text(evt.json_payload)).await.is_err() {
                     break;
                 }
             }

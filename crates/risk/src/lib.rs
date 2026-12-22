@@ -41,7 +41,9 @@ pub enum RiskRejection {
     #[error("KILL_SWITCH_ACTIVE: trading is halted by global kill switch")]
     KillSwitchActive,
 
-    #[error("COMPLIANCE_GATE_DEMO_ONLY: real-money live trading is blocked pending RBI/legal clearance")]
+    #[error(
+        "COMPLIANCE_GATE_DEMO_ONLY: real-money live trading is blocked pending RBI/legal clearance"
+    )]
     ComplianceDemoOnly,
 
     #[error("ACCOUNT_RESTRICTED: account status '{0}' does not permit opening orders")]
@@ -62,7 +64,9 @@ pub enum RiskRejection {
     #[error("EXPOSURE_LIMIT_EXCEEDED: projected net exposure {projected} exceeds {limit}")]
     ExposureLimitExceeded { projected: String, limit: String },
 
-    #[error("PRICE_DEVIATION: requested price deviates by {deviation_pips} pips (limit {limit_pips})")]
+    #[error(
+        "PRICE_DEVIATION: requested price deviates by {deviation_pips} pips (limit {limit_pips})"
+    )]
     PriceDeviation {
         deviation_pips: String,
         limit_pips: String,
@@ -121,7 +125,9 @@ pub struct PreTradeCheckResult {
 }
 
 /// Executes all mandatory server-side pre-trade risk & compliance checks.
-pub fn check_pre_trade(input: PreTradeCheckInput<'_>) -> Result<PreTradeCheckResult, RiskRejection> {
+pub fn check_pre_trade(
+    input: PreTradeCheckInput<'_>,
+) -> Result<PreTradeCheckResult, RiskRejection> {
     let policy = input.policy;
 
     if policy.kill_switch_active {
@@ -328,8 +334,10 @@ mod tests {
 
     #[test]
     fn kill_switch_blocks_all_orders() {
-        let mut policy = RiskPolicy::default();
-        policy.kill_switch_active = true;
+        let policy = RiskPolicy {
+            kill_switch_active: true,
+            ..Default::default()
+        };
         let acc = test_account(dec!(50000.00));
         let inst = test_inst();
         let quote = test_quote();

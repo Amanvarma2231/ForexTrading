@@ -64,7 +64,11 @@ impl OmsError {
 #[derive(Debug, Clone)]
 pub enum OmsEvent {
     OrderUpdated(Order),
-    PositionUpdated { account_id: String, position: Position, closed: bool },
+    PositionUpdated {
+        account_id: String,
+        position: Position,
+        closed: bool,
+    },
     AccountUpdated(Account),
     Alert {
         account_id: String,
@@ -90,6 +94,17 @@ pub struct SubmitOrderCmd {
     pub max_slippage_points: Option<u32>,
     pub stop_loss: Option<Decimal>,
     pub take_profit: Option<Decimal>,
+}
+
+#[derive(Debug, Clone)]
+pub struct OrderPreviewCmd<'a> {
+    pub account_id: &'a str,
+    pub symbol: &'a Symbol,
+    pub side: Side,
+    pub order_type: OrderType,
+    pub volume: Decimal,
+    pub limit_price: Option<Decimal>,
+    pub stop_price: Option<Decimal>,
 }
 
 #[derive(Debug, Clone)]
@@ -169,7 +184,8 @@ impl OrderManagementSystem {
         *self.ledger.write().await = snap.ledger;
         *self.audit_log.write().await = snap.audit_log;
         *self.fix_messages.write().await = snap.fix_messages;
-        self.ledger_seq.store(snap.next_ledger_seq.max(1), Ordering::SeqCst);
+        self.ledger_seq
+            .store(snap.next_ledger_seq.max(1), Ordering::SeqCst);
     }
 
     pub async fn seed_account(&self, account: Account) {
@@ -213,46 +229,40 @@ impl OrderManagementSystem {
 
     pub async fn preview_order(
         &self,
-        account_id: &str,
-        symbol: &Symbol,
-        side: Side,
-        order_type: OrderType,
-        volume: Decimal,
-        limit_price: Option<Decimal>,
-        stop_price: Option<Decimal>,
+        cmd: OrderPreviewCmd<'_>,
     ) -> Result<OrderPreviewResult, OmsError> {
         let account = self
             .accounts
             .read()
             .await
-            .get(account_id)
+            .get(cmd.account_id)
             .cloned()
-            .ok_or_else(|| OmsError::NotFound(format!("account {account_id}")))?;
+            .ok_or_else(|| OmsError::NotFound(format!("account {}", cmd.account_id)))?;
         let inst = self
             .aggregator
-            .get_instrument(symbol.as_str())
+            .get_instrument(cmd.symbol.as_str())
             .await
-            .ok_or_else(|| OmsError::NotFound(format!("instrument {symbol}")))?;
+            .ok_or_else(|| OmsError::NotFound(format!("instrument {}", cmd.symbol)))?;
         let (quote, _) = self
             .aggregator
-            .get_quote(symbol.as_str())
+            .get_quote(cmd.symbol.as_str())
             .await
-            .ok_or_else(|| OmsError::NotFound(format!("quote for {symbol}")))?;
+            .ok_or_else(|| OmsError::NotFound(format!("quote for {}", cmd.symbol)))?;
 
-        let est_price = match order_type {
-            OrderType::Market => match side {
+        let est_price = match cmd.order_type {
+            OrderType::Market => match cmd.side {
                 Side::Buy => quote.ask,
                 Side::Sell => quote.bid,
             },
-            OrderType::Limit => limit_price.unwrap_or(quote.ask),
-            OrderType::Stop => stop_price.unwrap_or(quote.ask),
-            OrderType::StopLimit => limit_price.or(stop_price).unwrap_or(quote.ask),
+            OrderType::Limit => cmd.limit_price.unwrap_or(quote.ask),
+            OrderType::Stop => cmd.stop_price.unwrap_or(quote.ask),
+            OrderType::StopLimit => cmd.limit_price.or(cmd.stop_price).unwrap_or(quote.ask),
         };
 
         let mid = (quote.bid + quote.ask) / dec!(2);
-        let q2usd = quote_to_usd_rate(symbol.as_str(), mid);
+        let q2usd = quote_to_usd_rate(cmd.symbol.as_str(), mid);
         let required_margin = calculate_required_margin(
-            volume,
+            cmd.volume,
             est_price,
             inst.contract_size,
             inst.margin_rate,
@@ -262,7 +272,7 @@ impl OrderManagementSystem {
 
         let pip_value = forex_domain::calculate_pnl(
             Side::Buy,
-            volume,
+            cmd.volume,
             est_price,
             est_price + inst.pip_size,
             inst.contract_size,
@@ -270,7 +280,8 @@ impl OrderManagementSystem {
         )
         .unwrap_or(Decimal::ZERO);
 
-        let commission = (volume * self.risk_policy.read().await.commission_per_lot_usd).round_dp(2);
+        let commission =
+            (cmd.volume * self.risk_policy.read().await.commission_per_lot_usd).round_dp(2);
         let free_margin_after = (account.free_margin - required_margin).round_dp(2);
 
         Ok(OrderPreviewResult {
@@ -285,7 +296,13 @@ impl OrderManagementSystem {
 
     pub async fn submit_order(&self, cmd: SubmitOrderCmd) -> Result<Order, OmsError> {
         let idem_composite = format!("{}:{}", cmd.account_id, cmd.idempotency_key);
-        if let Some(existing_id) = self.idempotency_index.read().await.get(&idem_composite).cloned() {
+        if let Some(existing_id) = self
+            .idempotency_index
+            .read()
+            .await
+            .get(&idem_composite)
+            .cloned()
+        {
             if let Some(existing) = self.orders.read().await.get(&existing_id).cloned() {
                 tracing::info!(order_id = %existing.order_id, "Idempotent retry returned existing order");
                 return Ok(existing);
@@ -310,11 +327,19 @@ impl OrderManagementSystem {
             .await
             .ok_or_else(|| OmsError::LpUnavailable(format!("no quote for {}", cmd.symbol)))?;
 
-        if matches!(cmd.order_type, OrderType::Limit | OrderType::StopLimit) && cmd.limit_price.is_none() {
-            return Err(OmsError::Validation("limit_price is required for limit/stop_limit orders".into()));
+        if matches!(cmd.order_type, OrderType::Limit | OrderType::StopLimit)
+            && cmd.limit_price.is_none()
+        {
+            return Err(OmsError::Validation(
+                "limit_price is required for limit/stop_limit orders".into(),
+            ));
         }
-        if matches!(cmd.order_type, OrderType::Stop | OrderType::StopLimit) && cmd.stop_price.is_none() {
-            return Err(OmsError::Validation("stop_price is required for stop/stop_limit orders".into()));
+        if matches!(cmd.order_type, OrderType::Stop | OrderType::StopLimit)
+            && cmd.stop_price.is_none()
+        {
+            return Err(OmsError::Validation(
+                "stop_price is required for stop/stop_limit orders".into(),
+            ));
         }
 
         let open_positions = self.list_positions(&cmd.account_id).await;
@@ -374,7 +399,10 @@ impl OrderManagementSystem {
             .write()
             .await
             .insert(client_order_id.clone(), order_id.clone());
-        self.orders.write().await.insert(order_id.clone(), order.clone());
+        self.orders
+            .write()
+            .await
+            .insert(order_id.clone(), order.clone());
 
         // Route via Smart Order Router
         let candidates = self
@@ -385,7 +413,10 @@ impl OrderManagementSystem {
         let Some(selected_lp_id) = candidates.first().cloned() else {
             let _ = order.transition_to(OrderStatus::Rejected);
             order.reject_reason = Some("No connected liquidity provider".to_string());
-            self.orders.write().await.insert(order_id.clone(), order.clone());
+            self.orders
+                .write()
+                .await
+                .insert(order_id.clone(), order.clone());
             let _ = self.event_tx.send(OmsEvent::OrderUpdated(order.clone()));
             return Err(OmsError::LpUnavailable("No connected LP".into()));
         };
@@ -538,11 +569,14 @@ impl OrderManagementSystem {
                 let _ = self.event_tx.send(OmsEvent::RawFix(raw));
             }
             LpEvent::OrderAccepted {
-                lp_id,
-                cl_ord_id,
-                ..
+                lp_id, cl_ord_id, ..
             } => {
-                let order_id = self.client_ord_index.read().await.get(&cl_ord_id.0).cloned();
+                let order_id = self
+                    .client_ord_index
+                    .read()
+                    .await
+                    .get(&cl_ord_id.0)
+                    .cloned();
                 if let Some(order_id) = order_id {
                     let maybe_ord = self.orders.read().await.get(&order_id).cloned();
                     if let Some(mut ord) = maybe_ord {
@@ -563,8 +597,15 @@ impl OrderManagementSystem {
                 fill_price,
                 ..
             } => {
-                self.process_fill(lp_id, cl_ord_id, lp_order_id, exec_id, fill_volume, fill_price)
-                    .await;
+                self.process_fill(
+                    lp_id,
+                    cl_ord_id,
+                    lp_order_id,
+                    exec_id,
+                    fill_volume,
+                    fill_price,
+                )
+                .await;
             }
             LpEvent::OrderRejected {
                 lp_id,
@@ -573,13 +614,24 @@ impl OrderManagementSystem {
                 ..
             } => {
                 self.aggregator.record_lp_order_result(&lp_id, true).await;
-                let order_id = self.client_ord_index.read().await.get(&cl_ord_id.0).cloned();
+                let order_id = self
+                    .client_ord_index
+                    .read()
+                    .await
+                    .get(&cl_ord_id.0)
+                    .cloned();
                 if let Some(order_id) = order_id {
-                    self.handle_confirmed_reject(&order_id, &lp_id, &reason).await;
+                    self.handle_confirmed_reject(&order_id, &lp_id, &reason)
+                        .await;
                 }
             }
             LpEvent::OrderCancelled { cl_ord_id, .. } => {
-                let order_id = self.client_ord_index.read().await.get(&cl_ord_id.0).cloned();
+                let order_id = self
+                    .client_ord_index
+                    .read()
+                    .await
+                    .get(&cl_ord_id.0)
+                    .cloned();
                 if let Some(order_id) = order_id {
                     let maybe_ord = self.orders.read().await.get(&order_id).cloned();
                     if let Some(mut ord) = maybe_ord {
@@ -602,7 +654,13 @@ impl OrderManagementSystem {
         fill_volume: Decimal,
         fill_price: Decimal,
     ) {
-        let Some(order_id) = self.client_ord_index.read().await.get(&cl_ord_id.0).cloned() else {
+        let Some(order_id) = self
+            .client_ord_index
+            .read()
+            .await
+            .get(&cl_ord_id.0)
+            .cloned()
+        else {
             return;
         };
         let Some(mut order) = self.orders.read().await.get(&order_id).cloned() else {
@@ -670,7 +728,10 @@ impl OrderManagementSystem {
                 LedgerEntryType::Commission,
                 -commission,
                 &order.order_id,
-                format!("Commission for {} {} {}", order.side, fill_volume, order.symbol),
+                format!(
+                    "Commission for {} {} {}",
+                    order.side, fill_volume, order.symbol
+                ),
             )
             .await;
         }
@@ -710,7 +771,10 @@ impl OrderManagementSystem {
             return;
         };
         acc.balance = (acc.balance + amount).round_dp(2);
-        if matches!(entry_type, LedgerEntryType::RealizedPnl | LedgerEntryType::Commission | LedgerEntryType::Swap) {
+        if matches!(
+            entry_type,
+            LedgerEntryType::RealizedPnl | LedgerEntryType::Commission | LedgerEntryType::Swap
+        ) {
             acc.realized_pnl_today = (acc.realized_pnl_today + amount).round_dp(2);
         }
         let balance_after = acc.balance;
@@ -787,7 +851,8 @@ impl OrderManagementSystem {
                 if ml <= acc.margin_call_level_pct && acc.status == AccountStatus::Active {
                     acc.status = AccountStatus::MarginCall;
                     entered_mc = true;
-                } else if ml > acc.margin_call_level_pct && acc.status == AccountStatus::MarginCall {
+                } else if ml > acc.margin_call_level_pct && acc.status == AccountStatus::MarginCall
+                {
                     acc.status = AccountStatus::Active;
                 }
             } else if acc.status == AccountStatus::MarginCall {
@@ -797,7 +862,9 @@ impl OrderManagementSystem {
             (entered_mc, stop_out, acc.clone())
         };
 
-        let _ = self.event_tx.send(OmsEvent::AccountUpdated(updated.clone()));
+        let _ = self
+            .event_tx
+            .send(OmsEvent::AccountUpdated(updated.clone()));
 
         if entered_margin_call {
             let _ = self.event_tx.send(OmsEvent::Alert {
@@ -881,7 +948,12 @@ impl OrderManagementSystem {
                         Side::Sell => mark_price >= sl,
                     };
                     if hit {
-                        to_close.push((pos.account_id.clone(), pos.position_id.clone(), pos.volume, "SL triggered"));
+                        to_close.push((
+                            pos.account_id.clone(),
+                            pos.position_id.clone(),
+                            pos.volume,
+                            "SL triggered",
+                        ));
                     }
                 }
                 if let Some(tp) = pos.take_profit {
@@ -890,7 +962,12 @@ impl OrderManagementSystem {
                         Side::Sell => mark_price <= tp,
                     };
                     if hit {
-                        to_close.push((pos.account_id.clone(), pos.position_id.clone(), pos.volume, "TP triggered"));
+                        to_close.push((
+                            pos.account_id.clone(),
+                            pos.position_id.clone(),
+                            pos.volume,
+                            "TP triggered",
+                        ));
                     }
                 }
 
@@ -911,7 +988,9 @@ impl OrderManagementSystem {
         }
 
         for (acc_id, pos_id, vol, reason) in to_close {
-            let _ = self.close_position(&acc_id, &pos_id, Some(vol), reason).await;
+            let _ = self
+                .close_position(&acc_id, &pos_id, Some(vol), reason)
+                .await;
         }
 
         // Check pending Limit / Stop orders
@@ -934,8 +1013,12 @@ impl OrderManagementSystem {
                 Side::Sell => quote.bid,
             };
             let triggered = match (ord.order_type, ord.side) {
-                (OrderType::Limit, Side::Buy) => ord.limit_price.map(|p| exec_px <= p).unwrap_or(false),
-                (OrderType::Limit, Side::Sell) => ord.limit_price.map(|p| exec_px >= p).unwrap_or(false),
+                (OrderType::Limit, Side::Buy) => {
+                    ord.limit_price.map(|p| exec_px <= p).unwrap_or(false)
+                }
+                (OrderType::Limit, Side::Sell) => {
+                    ord.limit_price.map(|p| exec_px >= p).unwrap_or(false)
+                }
                 (OrderType::Stop | OrderType::StopLimit, Side::Buy) => {
                     ord.stop_price.map(|p| exec_px >= p).unwrap_or(false)
                 }
@@ -1095,7 +1178,8 @@ impl OrderManagementSystem {
             .get_instrument(pos.symbol.as_str())
             .await
             .ok_or_else(|| OmsError::NotFound(format!("instrument {}", pos.symbol)))?;
-        let close_price = if let Some((q, _)) = self.aggregator.get_quote(pos.symbol.as_str()).await {
+        let close_price = if let Some((q, _)) = self.aggregator.get_quote(pos.symbol.as_str()).await
+        {
             match pos.side {
                 Side::Buy => q.bid,
                 Side::Sell => q.ask,
@@ -1160,7 +1244,10 @@ impl OrderManagementSystem {
             LedgerEntryType::RealizedPnl,
             realized,
             position_id,
-            format!("Closed {vol_to_close} {} @ {close_price} ({reason})", pos.symbol),
+            format!(
+                "Closed {vol_to_close} {} @ {close_price} ({reason})",
+                pos.symbol
+            ),
         )
         .await;
 
@@ -1187,7 +1274,9 @@ impl OrderManagementSystem {
             .collect();
         let count = ids.len();
         for id in ids {
-            let _ = self.close_position(account_id, &id, None, "close all").await;
+            let _ = self
+                .close_position(account_id, &id, None, "close all")
+                .await;
         }
         Ok(count)
     }
@@ -1201,7 +1290,7 @@ impl OrderManagementSystem {
             .filter(|o| o.account_id == account_id)
             .cloned()
             .collect();
-        list.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        list.sort_by_key(|a| std::cmp::Reverse(a.created_at));
         list
     }
 
@@ -1214,7 +1303,7 @@ impl OrderManagementSystem {
             .filter(|p| p.account_id == account_id)
             .cloned()
             .collect();
-        list.sort_by(|a, b| b.opened_at.cmp(&a.opened_at));
+        list.sort_by_key(|a| std::cmp::Reverse(a.opened_at));
         list
     }
 
@@ -1227,7 +1316,7 @@ impl OrderManagementSystem {
             .filter(|e| e.account_id == account_id)
             .cloned()
             .collect();
-        list.sort_by(|a, b| b.executed_at.cmp(&a.executed_at));
+        list.sort_by_key(|a| std::cmp::Reverse(a.executed_at));
         list
     }
 
@@ -1240,7 +1329,7 @@ impl OrderManagementSystem {
             .filter(|l| l.account_id == account_id)
             .cloned()
             .collect();
-        list.sort_by(|a, b| b.seq.cmp(&a.seq));
+        list.sort_by_key(|a| std::cmp::Reverse(a.seq));
         list
     }
 }
@@ -1272,7 +1361,10 @@ mod tests {
             trading_hours: "24/5".into(),
             enabled: true,
         };
-        let agg = Arc::new(QuoteAggregator::new(vec![inst], AggregatorConfig::default()));
+        let agg = Arc::new(QuoteAggregator::new(
+            vec![inst],
+            AggregatorConfig::default(),
+        ));
         let lp = Arc::new(SimulatorLp::new(SimulatorConfig {
             fill_delay_ms: 1,
             tick_interval_ms: 50,
@@ -1387,7 +1479,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn snapshot_restore_prevents_duplicate_or_lost_orders_on_restart() -> Result<(), OmsError> {
+    async fn snapshot_restore_prevents_duplicate_or_lost_orders_on_restart() -> Result<(), OmsError>
+    {
         let oms1 = setup_oms().await;
         let cmd = SubmitOrderCmd {
             account_id: "acc_demo_1".into(),

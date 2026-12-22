@@ -1,7 +1,5 @@
 use chrono::Utc;
-use forex_domain::{
-    Account, AccountMode, AccountStatus, Instrument, Symbol,
-};
+use forex_domain::{Account, AccountMode, AccountStatus, Instrument, Symbol};
 use forex_oms::OrderManagementSystem;
 use forex_protocol::{
     AccountDto, ExecutionDto, InstrumentDto, LedgerEntryDto, OrderDto, PositionDto, QuoteDto,
@@ -36,12 +34,23 @@ pub struct Metrics {
 impl Metrics {
     pub fn new() -> Self {
         let registry = Registry::new();
-        let orders_submitted = IntCounter::new("forex_orders_submitted_total", "Total orders submitted")
-            .unwrap_or_else(|_| IntCounter::new("orders_fallback", "fallback").unwrap_or_else(|_| unreachable!()));
-        let quotes_broadcast = IntCounter::new("forex_quotes_broadcast_total", "Total quotes broadcast")
-            .unwrap_or_else(|_| IntCounter::new("quotes_fallback", "fallback").unwrap_or_else(|_| unreachable!()));
-        let ws_connections = IntCounter::new("forex_ws_connections_total", "Total WebSocket connections")
-            .unwrap_or_else(|_| IntCounter::new("ws_fallback", "fallback").unwrap_or_else(|_| unreachable!()));
+        let orders_submitted =
+            IntCounter::new("forex_orders_submitted_total", "Total orders submitted")
+                .unwrap_or_else(|_| {
+                    IntCounter::new("orders_fallback", "fallback")
+                        .unwrap_or_else(|_| unreachable!())
+                });
+        let quotes_broadcast =
+            IntCounter::new("forex_quotes_broadcast_total", "Total quotes broadcast")
+                .unwrap_or_else(|_| {
+                    IntCounter::new("quotes_fallback", "fallback")
+                        .unwrap_or_else(|_| unreachable!())
+                });
+        let ws_connections =
+            IntCounter::new("forex_ws_connections_total", "Total WebSocket connections")
+                .unwrap_or_else(|_| {
+                    IntCounter::new("ws_fallback", "fallback").unwrap_or_else(|_| unreachable!())
+                });
 
         let _ = registry.register(Box::new(orders_submitted.clone()));
         let _ = registry.register(Box::new(quotes_broadcast.clone()));
@@ -220,20 +229,146 @@ pub fn default_instruments() -> Vec<Instrument> {
     };
 
     vec![
-        make("EURUSD", "Euro / US Dollar", 5, dec!(0.0001), dec!(100000), dec!(0.0333), dec!(-4.8), dec!(1.9)),
-        make("GBPUSD", "British Pound / US Dollar", 5, dec!(0.0001), dec!(100000), dec!(0.0333), dec!(-3.2), dec!(0.8)),
-        make("USDJPY", "US Dollar / Japanese Yen", 3, dec!(0.01), dec!(100000), dec!(0.0333), dec!(5.4), dec!(-8.1)),
-        make("USDCHF", "US Dollar / Swiss Franc", 5, dec!(0.0001), dec!(100000), dec!(0.0333), dec!(3.1), dec!(-5.5)),
-        make("USDCAD", "US Dollar / Canadian Dollar", 5, dec!(0.0001), dec!(100000), dec!(0.0333), dec!(1.4), dec!(-4.2)),
-        make("AUDUSD", "Australian Dollar / US Dollar", 5, dec!(0.0001), dec!(100000), dec!(0.0333), dec!(-2.9), dec!(0.7)),
-        make("NZDUSD", "New Zealand Dollar / US Dollar", 5, dec!(0.0001), dec!(100000), dec!(0.0333), dec!(-2.4), dec!(0.5)),
-        make("EURGBP", "Euro / British Pound", 5, dec!(0.0001), dec!(100000), dec!(0.0333), dec!(-2.1), dec!(0.4)),
-        make("EURJPY", "Euro / Japanese Yen", 3, dec!(0.01), dec!(100000), dec!(0.0333), dec!(2.8), dec!(-6.2)),
-        make("GBPJPY", "British Pound / Japanese Yen", 3, dec!(0.01), dec!(100000), dec!(0.0333), dec!(3.4), dec!(-7.1)),
-        make("XAUUSD", "Gold Spot / US Dollar", 2, dec!(0.01), dec!(100), dec!(0.0500), dec!(-12.5), dec!(3.2)),
-        make("XAGUSD", "Silver Spot / US Dollar", 3, dec!(0.001), dec!(5000), dec!(0.0500), dec!(-6.2), dec!(1.1)),
-        make("USDINR", "US Dollar / Indian Rupee", 3, dec!(0.01), dec!(100000), dec!(0.0500), dec!(-4.0), dec!(1.2)),
-        make("EURINR", "Euro / Indian Rupee", 3, dec!(0.01), dec!(100000), dec!(0.0500), dec!(-5.1), dec!(1.4)),
+        make(
+            "EURUSD",
+            "Euro / US Dollar",
+            5,
+            dec!(0.0001),
+            dec!(100000),
+            dec!(0.0333),
+            dec!(-4.8),
+            dec!(1.9),
+        ),
+        make(
+            "GBPUSD",
+            "British Pound / US Dollar",
+            5,
+            dec!(0.0001),
+            dec!(100000),
+            dec!(0.0333),
+            dec!(-3.2),
+            dec!(0.8),
+        ),
+        make(
+            "USDJPY",
+            "US Dollar / Japanese Yen",
+            3,
+            dec!(0.01),
+            dec!(100000),
+            dec!(0.0333),
+            dec!(5.4),
+            dec!(-8.1),
+        ),
+        make(
+            "USDCHF",
+            "US Dollar / Swiss Franc",
+            5,
+            dec!(0.0001),
+            dec!(100000),
+            dec!(0.0333),
+            dec!(3.1),
+            dec!(-5.5),
+        ),
+        make(
+            "USDCAD",
+            "US Dollar / Canadian Dollar",
+            5,
+            dec!(0.0001),
+            dec!(100000),
+            dec!(0.0333),
+            dec!(1.4),
+            dec!(-4.2),
+        ),
+        make(
+            "AUDUSD",
+            "Australian Dollar / US Dollar",
+            5,
+            dec!(0.0001),
+            dec!(100000),
+            dec!(0.0333),
+            dec!(-2.9),
+            dec!(0.7),
+        ),
+        make(
+            "NZDUSD",
+            "New Zealand Dollar / US Dollar",
+            5,
+            dec!(0.0001),
+            dec!(100000),
+            dec!(0.0333),
+            dec!(-2.4),
+            dec!(0.5),
+        ),
+        make(
+            "EURGBP",
+            "Euro / British Pound",
+            5,
+            dec!(0.0001),
+            dec!(100000),
+            dec!(0.0333),
+            dec!(-2.1),
+            dec!(0.4),
+        ),
+        make(
+            "EURJPY",
+            "Euro / Japanese Yen",
+            3,
+            dec!(0.01),
+            dec!(100000),
+            dec!(0.0333),
+            dec!(2.8),
+            dec!(-6.2),
+        ),
+        make(
+            "GBPJPY",
+            "British Pound / Japanese Yen",
+            3,
+            dec!(0.01),
+            dec!(100000),
+            dec!(0.0333),
+            dec!(3.4),
+            dec!(-7.1),
+        ),
+        make(
+            "XAUUSD",
+            "Gold Spot / US Dollar",
+            2,
+            dec!(0.01),
+            dec!(100),
+            dec!(0.0500),
+            dec!(-12.5),
+            dec!(3.2),
+        ),
+        make(
+            "XAGUSD",
+            "Silver Spot / US Dollar",
+            3,
+            dec!(0.001),
+            dec!(5000),
+            dec!(0.0500),
+            dec!(-6.2),
+            dec!(1.1),
+        ),
+        make(
+            "USDINR",
+            "US Dollar / Indian Rupee",
+            3,
+            dec!(0.01),
+            dec!(100000),
+            dec!(0.0500),
+            dec!(-4.0),
+            dec!(1.2),
+        ),
+        make(
+            "EURINR",
+            "Euro / Indian Rupee",
+            3,
+            dec!(0.01),
+            dec!(100000),
+            dec!(0.0500),
+            dec!(-5.1),
+            dec!(1.4),
+        ),
     ]
 }
 

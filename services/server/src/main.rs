@@ -76,15 +76,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     lp_sim.subscribe(&symbols).await?;
     lp_fix.subscribe(&symbols).await?;
 
-    aggregator.register_lp(lp_sim.clone(), "SIM_NATIVE", 8, 1).await;
-    aggregator.register_lp(lp_fix.clone(), "FIX_4_4", 14, 2).await;
+    aggregator
+        .register_lp(lp_sim.clone(), "SIM_NATIVE", 8, 1)
+        .await;
+    aggregator
+        .register_lp(lp_fix.clone(), "FIX_4_4", 14, 2)
+        .await;
 
     let risk_policy = RiskPolicy {
         demo_mode_enforced: cfg.demo_mode_enforced,
         stale_quote_ms: cfg.stale_quote_ms,
         ..Default::default()
     };
-    let oms = Arc::new(OrderManagementSystem::new(Arc::clone(&aggregator), risk_policy));
+    let oms = Arc::new(OrderManagementSystem::new(
+        Arc::clone(&aggregator),
+        risk_policy,
+    ));
 
     let (ws_tx, _) = broadcast::channel(4096);
     let state = Arc::new(AppState {
@@ -218,7 +225,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let cors = CorsLayer::new()
         .allow_origin(Any)
-        .allow_methods([Method::GET, Method::POST, Method::PATCH, Method::DELETE, Method::OPTIONS])
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
         .allow_headers(Any);
 
     let api_v1 = Router::new()
@@ -232,13 +245,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/me", get(routes::auth_routes::get_me))
         .route("/sessions", get(routes::auth_routes::list_sessions))
         .route("/sessions/:id", delete(routes::auth_routes::revoke_session))
-        .route("/devices/push-token", post(routes::auth_routes::register_push_token))
+        .route(
+            "/devices/push-token",
+            post(routes::auth_routes::register_push_token),
+        )
         // Market Data
-        .route("/instruments", get(routes::trading_routes::list_instruments))
+        .route(
+            "/instruments",
+            get(routes::trading_routes::list_instruments),
+        )
         .route("/quotes", get(routes::trading_routes::list_quotes))
         .route("/candles", get(routes::trading_routes::list_candles))
         // Orders & Positions & Account
-        .route("/orders/preview", post(routes::trading_routes::preview_order))
+        .route(
+            "/orders/preview",
+            post(routes::trading_routes::preview_order),
+        )
         .route(
             "/orders",
             post(routes::trading_routes::place_order).get(routes::trading_routes::list_orders),
@@ -250,45 +272,78 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .delete(routes::trading_routes::cancel_order),
         )
         .route("/positions", get(routes::trading_routes::list_positions))
-        .route("/positions/close-all", post(routes::trading_routes::close_all_positions))
-        .route("/positions/:id", patch(routes::trading_routes::modify_position))
-        .route("/positions/:id/close", post(routes::trading_routes::close_position))
+        .route(
+            "/positions/close-all",
+            post(routes::trading_routes::close_all_positions),
+        )
+        .route(
+            "/positions/:id",
+            patch(routes::trading_routes::modify_position),
+        )
+        .route(
+            "/positions/:id/close",
+            post(routes::trading_routes::close_position),
+        )
         .route("/account", get(routes::trading_routes::get_account))
         .route("/history", get(routes::trading_routes::get_history))
         .route("/statements", get(routes::trading_routes::get_statements))
         // WebSocket & OpenAPI
         .route("/ws", get(ws::ws_handler))
-        .route(
-            "/openapi.json",
-            get(|| async { Json(ApiDoc::openapi()) }),
-        )
+        .route("/openapi.json", get(|| async { Json(ApiDoc::openapi()) }))
         // Admin panel routes
         .route("/admin/users", get(routes::admin_routes::list_users))
         .route("/admin/users/:id", patch(routes::admin_routes::update_user))
-        .route("/admin/instruments/:symbol", patch(routes::admin_routes::update_instrument))
+        .route(
+            "/admin/instruments/:symbol",
+            patch(routes::admin_routes::update_instrument),
+        )
         .route(
             "/admin/risk",
-            get(routes::admin_routes::get_risk_limits).patch(routes::admin_routes::update_risk_limits),
+            get(routes::admin_routes::get_risk_limits)
+                .patch(routes::admin_routes::update_risk_limits),
         )
-        .route("/admin/kill-switch", post(routes::admin_routes::toggle_kill_switch))
+        .route(
+            "/admin/kill-switch",
+            post(routes::admin_routes::toggle_kill_switch),
+        )
         .route("/admin/lps", get(routes::admin_routes::list_lps))
-        .route("/admin/lps/:id/toggle", post(routes::admin_routes::toggle_lp))
+        .route(
+            "/admin/lps/:id/toggle",
+            post(routes::admin_routes::toggle_lp),
+        )
         .route("/admin/exposure", get(routes::admin_routes::get_exposure))
-        .route("/admin/audit-log", get(routes::admin_routes::list_audit_log))
-        .route("/admin/reconciliation", get(routes::admin_routes::get_reconciliation))
-        .route("/admin/fix-messages", get(routes::admin_routes::list_fix_messages))
-        .route("/admin/routing", get(routes::admin_routes::get_routing_matrix));
+        .route(
+            "/admin/audit-log",
+            get(routes::admin_routes::list_audit_log),
+        )
+        .route(
+            "/admin/reconciliation",
+            get(routes::admin_routes::get_reconciliation),
+        )
+        .route(
+            "/admin/fix-messages",
+            get(routes::admin_routes::list_fix_messages),
+        )
+        .route(
+            "/admin/routing",
+            get(routes::admin_routes::get_routing_matrix),
+        );
 
     let limiter = rate_limit::RateLimiter::new(30, 15);
 
     let app = Router::new()
         .nest("/api/v1", api_v1)
-        .route("/healthz", get(|| async { Json(serde_json::json!({ "status": "ok", "mode": "demo" })) }))
+        .route(
+            "/healthz",
+            get(|| async { Json(serde_json::json!({ "status": "ok", "mode": "demo" })) }),
+        )
         .route(
             "/metrics",
-            get(|axum::extract::State(st): axum::extract::State<Arc<AppState>>| async move {
-                st.metrics.render()
-            }),
+            get(
+                |axum::extract::State(st): axum::extract::State<Arc<AppState>>| async move {
+                    st.metrics.render()
+                },
+            ),
         )
         .layer(middleware::from_fn_with_state(
             limiter,

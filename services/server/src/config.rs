@@ -26,9 +26,11 @@ impl ServerConfig {
         };
         let host = env::var("SERVER_HOST").unwrap_or_else(|_| default_host.to_string());
         let demo_mode_enforced = env::var("DEMO_MODE")
-            .map(|v| v.to_ascii_lowercase() != "false")
+            .map(|v| !v.eq_ignore_ascii_case("false"))
             .unwrap_or(true);
-        let database_url = env::var("DATABASE_URL").ok().filter(|s| !s.trim().is_empty());
+        let database_url = env::var("DATABASE_URL")
+            .ok()
+            .filter(|s| !s.trim().is_empty());
         let jwt_secret = env::var("JWT_SECRET")
             .unwrap_or_else(|_| "dev-only-change-me-in-production-32bytes-min".to_string());
         let access_token_ttl_secs = env::var("ACCESS_TOKEN_TTL_SECS")

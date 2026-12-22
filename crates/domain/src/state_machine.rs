@@ -40,7 +40,11 @@ impl OrderStatus {
             ),
             Self::PartiallyFilled => matches!(
                 next,
-                Self::PartiallyFilled | Self::Filled | Self::Cancelled | Self::Rejected | Self::Unknown
+                Self::PartiallyFilled
+                    | Self::Filled
+                    | Self::Cancelled
+                    | Self::Rejected
+                    | Self::Unknown
             ),
             Self::Filled | Self::Rejected | Self::Cancelled => false,
         }
@@ -60,7 +64,11 @@ impl Order {
         Ok(())
     }
 
-    pub fn apply_fill(&mut self, fill_qty: Decimal, fill_price: Decimal) -> Result<(), DomainError> {
+    pub fn apply_fill(
+        &mut self,
+        fill_qty: Decimal,
+        fill_price: Decimal,
+    ) -> Result<(), DomainError> {
         if fill_qty <= Decimal::ZERO {
             return Err(DomainError::NonPositiveVolume(fill_qty.to_string()));
         }
@@ -158,7 +166,10 @@ mod tests {
         order.transition_to(OrderStatus::Sent)?;
         order.transition_to(OrderStatus::Rejected)?;
         let res = order.transition_to(OrderStatus::Filled);
-        assert!(matches!(res, Err(DomainError::InvalidStateTransition { .. })));
+        assert!(matches!(
+            res,
+            Err(DomainError::InvalidStateTransition { .. })
+        ));
         Ok(())
     }
 

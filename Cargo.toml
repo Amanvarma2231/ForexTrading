@@ -20,13 +20,11 @@ version = "0.1.0"
 edition = "2021"
 authors = ["Diin Technologies Pvt. Ltd. Engineering"]
 license = "PROPRIETARY"
-rust-version = "1.82"
 
 [workspace.dependencies]
 # Core async & web
 tokio = { version = "1.42", features = ["full"] }
 axum = { version = "0.7", features = ["ws", "macros"] }
-tower = "0.5"
 tower-http = { version = "0.6", features = ["cors", "trace", "request-id", "limit"] }
 async-trait = "0.1"
 futures-util = "0.3"
@@ -55,14 +53,9 @@ rand = "0.8"
 
 # Observability & Errors
 thiserror = "2.0"
-anyhow = "1.0"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 prometheus = "0.13"
-
-# HTTP client (for Tauri core & LP bridges)
-reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
-tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

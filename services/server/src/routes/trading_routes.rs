@@ -4,7 +4,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use chrono::Utc;
 use forex_domain::{OrderType, Side, Symbol, TimeInForce, Timeframe};
-use forex_oms::SubmitOrderCmd;
+use forex_oms::{OrderPreviewCmd, SubmitOrderCmd};
 use forex_protocol::{
     AccountDto, CandleDto, ClosePositionRequest, ExecutionDto, GenericOkResponse, InstrumentDto,
     ModifyOrderRequest, ModifyPositionRequest, OrderDto, OrderPreviewRequest, OrderPreviewResponse,
@@ -23,8 +23,12 @@ use crate::state::{
 };
 
 fn parse_decimal(field: &str, raw: &str) -> Result<Decimal, AppError> {
-    Decimal::from_str(raw.trim())
-        .map_err(|_| AppError::bad_request("INVALID_DECIMAL", format!("invalid decimal for {field}: {raw}")))
+    Decimal::from_str(raw.trim()).map_err(|_| {
+        AppError::bad_request(
+            "INVALID_DECIMAL",
+            format!("invalid decimal for {field}: {raw}"),
+        )
+    })
 }
 
 fn parse_opt_decimal(field: &str, raw: Option<&str>) -> Result<Option<Decimal>, AppError> {
@@ -38,7 +42,10 @@ fn parse_side(raw: &str) -> Result<Side, AppError> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "buy" => Ok(Side::Buy),
         "sell" => Ok(Side::Sell),
-        _ => Err(AppError::bad_request("INVALID_SIDE", format!("unsupported side: {raw}"))),
+        _ => Err(AppError::bad_request(
+            "INVALID_SIDE",
+            format!("unsupported side: {raw}"),
+        )),
     }
 }
 
@@ -48,7 +55,10 @@ fn parse_order_type(raw: &str) -> Result<OrderType, AppError> {
         "limit" => Ok(OrderType::Limit),
         "stop" => Ok(OrderType::Stop),
         "stop_limit" => Ok(OrderType::StopLimit),
-        _ => Err(AppError::bad_request("INVALID_ORDER_TYPE", format!("unsupported order type: {raw}"))),
+        _ => Err(AppError::bad_request(
+            "INVALID_ORDER_TYPE",
+            format!("unsupported order type: {raw}"),
+        )),
     }
 }
 
@@ -58,7 +68,10 @@ fn parse_tif(raw: Option<&str>) -> Result<TimeInForce, AppError> {
         "IOC" => Ok(TimeInForce::Ioc),
         "FOK" => Ok(TimeInForce::Fok),
         "DAY" => Ok(TimeInForce::Day),
-        other => Err(AppError::bad_request("INVALID_TIF", format!("unsupported time_in_force: {other}"))),
+        other => Err(AppError::bad_request(
+            "INVALID_TIF",
+            format!("unsupported time_in_force: {other}"),
+        )),
     }
 }
 
@@ -170,15 +183,15 @@ pub async fn preview_order(
 
     let prev = state
         .oms
-        .preview_order(
-            &claims.account_id,
-            &symbol,
+        .preview_order(OrderPreviewCmd {
+            account_id: &claims.account_id,
+            symbol: &symbol,
             side,
             order_type,
             volume,
             limit_price,
             stop_price,
-        )
+        })
         .await?;
 
     Ok(Json(OrderPreviewResponse {
@@ -256,7 +269,10 @@ pub async fn place_order(
             "ORDER_SUBMIT",
             "order",
             &order.order_id,
-            format!("{{\"symbol\":\"{}\",\"side\":\"{}\"}}", order.symbol, order.side),
+            format!(
+                "{{\"symbol\":\"{}\",\"side\":\"{}\"}}",
+                order.symbol, order.side
+            ),
         )
         .await;
 
@@ -333,7 +349,14 @@ pub async fn modify_order(
 
     let updated = state
         .oms
-        .modify_order(&claims.account_id, &id, limit_price, stop_price, stop_loss, take_profit)
+        .modify_order(
+            &claims.account_id,
+            &id,
+            limit_price,
+            stop_price,
+            stop_loss,
+            take_profit,
+        )
         .await?;
     Ok(Json(map_order(&updated)))
 }
@@ -515,7 +538,9 @@ pub async fn get_statements(
         .collect();
 
     if q.format.as_deref() == Some("csv") {
-        let mut csv = String::from("seq,entry_id,type,amount_usd,balance_after_usd,reference_id,description,created_at\n");
+        let mut csv = String::from(
+            "seq,entry_id,type,amount_usd,balance_after_usd,reference_id,description,created_at\n",
+        );
         for l in &ledger {
             csv.push_str(&format!(
                 "{},{},{},{},{},{},\"{}\",{}\n",

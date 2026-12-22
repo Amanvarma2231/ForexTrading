@@ -160,7 +160,7 @@ impl QuoteAggregator {
 
     pub async fn list_lp_stats(&self) -> Vec<LpStats> {
         let mut out: Vec<LpStats> = self.lp_stats.read().await.values().cloned().collect();
-        out.sort_by(|a, b| a.priority_weight.cmp(&b.priority_weight));
+        out.sort_by_key(|a| a.priority_weight);
         out
     }
 
@@ -213,19 +213,14 @@ impl QuoteAggregator {
                 })
                 .unwrap_or(Decimal::ZERO);
 
-            candidates.push((
-                lp_id.clone(),
-                price,
-                st.fill_ratio_pct,
-                st.avg_latency_ms,
-            ));
+            candidates.push((lp_id.clone(), price, st.fill_ratio_pct, st.avg_latency_ms));
         }
 
         candidates.sort_by(|a, b| {
             let price_cmp = match (a.1 > Decimal::ZERO, b.1 > Decimal::ZERO) {
                 (true, true) => match side {
-                    Side::Buy => a.1.cmp(&b.1),   // Lowest ask wins for Buy
-                    Side::Sell => b.1.cmp(&a.1),  // Highest bid wins for Sell
+                    Side::Buy => a.1.cmp(&b.1),  // Lowest ask wins for Buy
+                    Side::Sell => b.1.cmp(&a.1), // Highest bid wins for Sell
                 },
                 (true, false) => std::cmp::Ordering::Less,
                 (false, true) => std::cmp::Ordering::Greater,
@@ -356,18 +351,20 @@ impl QuoteAggregator {
                         .get(&raw.lp_id)
                         .map(|s| s.enabled && s.connected)
                         .unwrap_or(true);
-                    if !active || (now - raw.timestamp).num_milliseconds() > stale_ms || raw.ask <= raw.bid {
+                    if !active
+                        || (now - raw.timestamp).num_milliseconds() > stale_ms
+                        || raw.ask <= raw.bid
+                    {
                         continue;
                     }
                     let spd = raw.ask - raw.bid;
                     if best_single.as_ref().map(|b| spd < b.4).unwrap_or(true) {
-                        best_single = Some((raw.bid, raw.ask, raw.lp_id.clone(), raw.timestamp, spd));
+                        best_single =
+                            Some((raw.bid, raw.ask, raw.lp_id.clone(), raw.timestamp, spd));
                     }
                 }
             }
-            let Some((b, a, lp, t, _)) = best_single else {
-                return None;
-            };
+            let (b, a, lp, t, _) = best_single?;
             (b, a, lp, t)
         } else {
             (raw_bid, raw_ask, bid_lp, ts_b.max(ts_a))
@@ -383,7 +380,12 @@ impl QuoteAggregator {
         let spread_pips = calculate_spread_pips(bid, ask, inst.pip_size);
         let stats = self.session_stats.read().await.get(&sym_str).cloned();
         let (high_24h, low_24h) = stats
-            .map(|s| (s.high_24h.round_dp(inst.digits), s.low_24h.round_dp(inst.digits)))
+            .map(|s| {
+                (
+                    s.high_24h.round_dp(inst.digits),
+                    s.low_24h.round_dp(inst.digits),
+                )
+            })
             .unwrap_or((ask, bid));
 
         let quote = Quote {

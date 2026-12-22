@@ -38,7 +38,11 @@ async fn issue_tokens_for_user(
         created_at: now,
         last_seen_at: now,
     };
-    state.sessions.write().await.insert(session_id.clone(), sess);
+    state
+        .sessions
+        .write()
+        .await
+        .insert(session_id.clone(), sess);
 
     let access_token = sign_access_token(
         user,
@@ -196,6 +200,12 @@ pub async fn refresh_token(
         .find(|s| !s.revoked && s.refresh_token_hash == incoming_hash)
         .ok_or_else(|| AppError::unauthorized("invalid or revoked refresh token"))?;
 
+    let ttl = i64::try_from(state.config.refresh_token_ttl_secs).unwrap_or(604_800);
+    if sess.last_seen_at + Duration::seconds(ttl) < Utc::now() {
+        sess.revoked = true;
+        return Err(AppError::unauthorized("refresh token expired"));
+    }
+
     let new_refresh = format!("rt_{}_{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
     sess.refresh_token_hash = hash_token(&new_refresh);
     sess.last_seen_at = Utc::now();
@@ -272,7 +282,9 @@ pub async fn get_me(
         group: user.group,
         two_fa_enabled: user.two_fa_enabled,
         account_mode: "demo".into(),
-        compliance_banner: "DEMO ONLY — RBI ETP Directions 2025 Compliance Gate Active (No Real Client Money)".into(),
+        compliance_banner:
+            "DEMO ONLY — RBI ETP Directions 2025 Compliance Gate Active (No Real Client Money)"
+                .into(),
     }))
 }
 
@@ -300,7 +312,7 @@ pub async fn list_sessions(
             current: s.session_id == claims.sid,
         })
         .collect();
-    out.sort_by(|a, b| b.last_seen_at.cmp(&a.last_seen_at));
+    out.sort_by_key(|a| std::cmp::Reverse(a.last_seen_at));
     Ok(Json(out))
 }
 
@@ -400,14 +412,24 @@ pub async fn confirm_2fa(
         .map(|sec| verify_totp(sec, &req.code))
         .unwrap_or(false);
     if !valid {
-        return Err(AppError::bad_request("INVALID_2FA_CODE", "TOTP verification failed"));
+        return Err(AppError::bad_request(
+            "INVALID_2FA_CODE",
+            "TOTP verification failed",
+        ));
     }
     user.two_fa_enabled = true;
     drop(users);
 
     state
         .oms
-        .append_audit(&claims.sub, &claims.role, "AUTH_2FA_ENABLED", "user", &claims.sub, "{}".into())
+        .append_audit(
+            &claims.sub,
+            &claims.role,
+            "AUTH_2FA_ENABLED",
+            "user",
+            &claims.sub,
+            "{}".into(),
+        )
         .await;
 
     Ok(Json(GenericOkResponse {

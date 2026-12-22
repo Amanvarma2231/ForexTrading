@@ -92,19 +92,14 @@ impl fmt::Display for OrderType {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum TimeInForce {
+    #[default]
     Gtc,
     Ioc,
     Fok,
     Day,
-}
-
-impl Default for TimeInForce {
-    fn default() -> Self {
-        Self::Gtc
-    }
 }
 
 impl fmt::Display for TimeInForce {

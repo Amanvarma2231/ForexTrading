@@ -5,21 +5,21 @@ pub const SOH: char = '\x01';
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FixMsgType {
-    Heartbeat,           // 0
-    TestRequest,         // 1
-    ResendRequest,       // 2
-    Logout,              // 5
-    ExecutionReport,     // 8
-    OrderCancelReject,   // 9
-    Logon,               // A
-    NewOrderSingle,      // D
-    OrderCancelRequest,  // F
-    OrderCancelReplace,  // G
-    OrderStatusRequest,  // H
-    MarketDataRequest,   // V
-    MarketDataSnapshot,  // W
-    MarketDataInc,       // X
-    BusinessReject,      // j
+    Heartbeat,          // 0
+    TestRequest,        // 1
+    ResendRequest,      // 2
+    Logout,             // 5
+    ExecutionReport,    // 8
+    OrderCancelReject,  // 9
+    Logon,              // A
+    NewOrderSingle,     // D
+    OrderCancelRequest, // F
+    OrderCancelReplace, // G
+    OrderStatusRequest, // H
+    MarketDataRequest,  // V
+    MarketDataSnapshot, // W
+    MarketDataInc,      // X
+    BusinessReject,     // j
 }
 
 impl FixMsgType {

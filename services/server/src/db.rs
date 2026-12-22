@@ -43,7 +43,10 @@ pub async fn load_local_snapshot_if_present(oms: &OrderManagementSystem) -> bool
             Ok(snap) => {
                 let order_count = snap.orders.len();
                 oms.restore_snapshot(snap).await;
-                tracing::info!(orders = order_count, "Restored OMS state from durable snapshot");
+                tracing::info!(
+                    orders = order_count,
+                    "Restored OMS state from durable snapshot"
+                );
                 true
             }
             Err(err) => {

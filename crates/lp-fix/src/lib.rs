@@ -14,6 +14,20 @@ use std::sync::Arc;
 use tokio::sync::{broadcast, RwLock};
 use uuid::Uuid;
 
+#[derive(Debug, Clone)]
+struct FixBookEntry {
+    mid: Decimal,
+    half_spread: Decimal,
+    digits: u32,
+}
+
+#[derive(Debug, Clone)]
+struct FixOrderEntry {
+    order: LpOrder,
+    lp_order_id: String,
+    fill_price: Decimal,
+}
+
 /// Second LP adapter implementing FIX 4.4 session protocol (Logon A, Heartbeat 0,
 /// MarketDataRequest V, NewOrderSingle D, ExecutionReport 8, Cancel F, StatusRequest H)
 /// with raw FIX audit trail emission and configurable spread/failover behavior.
@@ -26,29 +40,43 @@ pub struct FixBridgeLp {
     feed_started: Arc<AtomicBool>,
     tx: broadcast::Sender<LpEvent>,
     subscribed: Arc<RwLock<Vec<Symbol>>>,
-    book: Arc<RwLock<HashMap<String, (Decimal, Decimal, u32)>>>,
-    orders: Arc<RwLock<HashMap<String, (LpOrder, String, Decimal)>>>,
+    book: Arc<RwLock<HashMap<String, FixBookEntry>>>,
+    orders: Arc<RwLock<HashMap<String, FixOrderEntry>>>,
 }
 
 impl FixBridgeLp {
-    pub fn new(lp_id: impl Into<String>, sender_comp_id: impl Into<String>, target_comp_id: impl Into<String>) -> Self {
+    pub fn new(
+        lp_id: impl Into<String>,
+        sender_comp_id: impl Into<String>,
+        target_comp_id: impl Into<String>,
+    ) -> Self {
         let (tx, _) = broadcast::channel(4096);
         let mut book = HashMap::new();
-        // Slightly tighter/offset quotes on secondary LP so smart router compares best bid/ask dynamically
-        book.insert("EURUSD".to_string(), (dec!(1.08451), dec!(0.00003), 5));
-        book.insert("GBPUSD".to_string(), (dec!(1.26822), dec!(0.00005), 5));
-        book.insert("USDJPY".to_string(), (dec!(152.418), dec!(0.004), 3));
-        book.insert("XAUUSD".to_string(), (dec!(2648.55), dec!(0.20), 2));
-        book.insert("EURGBP".to_string(), (dec!(0.85512), dec!(0.00004), 5));
-        book.insert("AUDUSD".to_string(), (dec!(0.65421), dec!(0.00004), 5));
-        book.insert("USDCHF".to_string(), (dec!(0.88419), dec!(0.00004), 5));
-        book.insert("USDCAD".to_string(), (dec!(1.41248), dec!(0.00005), 5));
-        book.insert("NZDUSD".to_string(), (dec!(0.59182), dec!(0.00005), 5));
-        book.insert("EURJPY".to_string(), (dec!(165.302), dec!(0.007), 3));
-        book.insert("GBPJPY".to_string(), (dec!(193.288), dec!(0.009), 3));
-        book.insert("XAGUSD".to_string(), (dec!(30.452), dec!(0.012), 3));
-        book.insert("USDINR".to_string(), (dec!(84.918), dec!(0.006), 3));
-        book.insert("EURINR".to_string(), (dec!(92.102), dec!(0.010), 3));
+        for (sym, mid, hs, digits) in [
+            ("EURUSD", dec!(1.08451), dec!(0.00003), 5),
+            ("GBPUSD", dec!(1.26822), dec!(0.00005), 5),
+            ("USDJPY", dec!(152.418), dec!(0.004), 3),
+            ("XAUUSD", dec!(2648.55), dec!(0.20), 2),
+            ("EURGBP", dec!(0.85512), dec!(0.00004), 5),
+            ("AUDUSD", dec!(0.65421), dec!(0.00004), 5),
+            ("USDCHF", dec!(0.88419), dec!(0.00004), 5),
+            ("USDCAD", dec!(1.41248), dec!(0.00005), 5),
+            ("NZDUSD", dec!(0.59182), dec!(0.00005), 5),
+            ("EURJPY", dec!(165.302), dec!(0.007), 3),
+            ("GBPJPY", dec!(193.288), dec!(0.009), 3),
+            ("XAGUSD", dec!(30.452), dec!(0.012), 3),
+            ("USDINR", dec!(84.918), dec!(0.006), 3),
+            ("EURINR", dec!(92.102), dec!(0.010), 3),
+        ] {
+            book.insert(
+                sym.to_string(),
+                FixBookEntry {
+                    mid,
+                    half_spread: hs,
+                    digits,
+                },
+            );
+        }
 
         Self {
             lp_id: lp_id.into(),
@@ -108,18 +136,18 @@ impl FixBridgeLp {
                 let mut guard = book.write().await;
                 let mut rng = rand::thread_rng();
                 for sym in syms {
-                    if let Some((mid, half_spread, digits)) = guard.get_mut(sym.as_str()) {
-                        let step = if *digits == 3 {
+                    if let Some(entry) = guard.get_mut(sym.as_str()) {
+                        let step = if entry.digits == 3 {
                             dec!(0.006)
-                        } else if *digits == 2 {
+                        } else if entry.digits == 2 {
                             dec!(0.20)
                         } else {
                             dec!(0.00002)
                         };
                         let delta = step * Decimal::from(rng.gen_range(-2..=2));
-                        *mid = (*mid + delta).max(step).round_dp(*digits);
-                        let bid = (*mid - *half_spread).round_dp(*digits);
-                        let ask = (*mid + *half_spread).round_dp(*digits);
+                        entry.mid = (entry.mid + delta).max(step).round_dp(entry.digits);
+                        let bid = (entry.mid - entry.half_spread).round_dp(entry.digits);
+                        let ask = (entry.mid + entry.half_spread).round_dp(entry.digits);
                         let _ = tx.send(LpEvent::Quote(LpQuote {
                             lp_id: lp_id.clone(),
                             symbol: sym,
@@ -187,14 +215,23 @@ impl LiquidityProvider for FixBridgeLp {
         let mut nos = FixMessage::new(FixMsgType::NewOrderSingle);
         nos.set(11, order.cl_ord_id.as_str())
             .set(55, order.symbol.as_str())
-            .set(54, match order.side { Side::Buy => "1", Side::Sell => "2" })
+            .set(
+                54,
+                match order.side {
+                    Side::Buy => "1",
+                    Side::Sell => "2",
+                },
+            )
             .set(38, order.volume.to_string())
-            .set(40, match order.order_type {
-                OrderType::Market => "1",
-                OrderType::Limit => "2",
-                OrderType::Stop => "3",
-                OrderType::StopLimit => "4",
-            });
+            .set(
+                40,
+                match order.order_type {
+                    OrderType::Market => "1",
+                    OrderType::Limit => "2",
+                    OrderType::Stop => "3",
+                    OrderType::StopLimit => "4",
+                },
+            );
         if let Some(px) = order.limit_price {
             nos.set(44, px.to_string());
         }
@@ -202,7 +239,7 @@ impl LiquidityProvider for FixBridgeLp {
 
         let fill_price = {
             let guard = self.book.read().await;
-            let Some((mid, half_spread, digits)) = guard.get(order.symbol.as_str()) else {
+            let Some(entry) = guard.get(order.symbol.as_str()) else {
                 return Err(LpError::Rejected {
                     lp_id: self.lp_id.clone(),
                     reason: format!("FIX symbol {} unavailable", order.symbol),
@@ -210,18 +247,22 @@ impl LiquidityProvider for FixBridgeLp {
             };
             match order.order_type {
                 OrderType::Market => match order.side {
-                    Side::Buy => (*mid + *half_spread).round_dp(*digits),
-                    Side::Sell => (*mid - *half_spread).round_dp(*digits),
+                    Side::Buy => (entry.mid + entry.half_spread).round_dp(entry.digits),
+                    Side::Sell => (entry.mid - entry.half_spread).round_dp(entry.digits),
                 },
-                _ => order.limit_price.or(order.stop_price).unwrap_or(*mid),
+                _ => order.limit_price.or(order.stop_price).unwrap_or(entry.mid),
             }
         };
 
         let lp_order_id = format!("fix_{}", Uuid::new_v4().simple());
-        self.orders
-            .write()
-            .await
-            .insert(order.cl_ord_id.0.clone(), (order.clone(), lp_order_id.clone(), fill_price));
+        self.orders.write().await.insert(
+            order.cl_ord_id.0.clone(),
+            FixOrderEntry {
+                order: order.clone(),
+                lp_order_id: lp_order_id.clone(),
+                fill_price,
+            },
+        );
 
         let mut er_new = FixMessage::new(FixMsgType::ExecutionReport);
         er_new
@@ -270,7 +311,9 @@ impl LiquidityProvider for FixBridgeLp {
 
     async fn cancel_order(&self, id: &ClOrdId) -> Result<(), LpError> {
         let mut cancel_req = FixMessage::new(FixMsgType::OrderCancelRequest);
-        cancel_req.set(41, id.as_str()).set(11, format!("cxl_{}", id.as_str()));
+        cancel_req
+            .set(41, id.as_str())
+            .set(11, format!("cxl_{}", id.as_str()));
         self.emit_fix("OUT", &cancel_req);
 
         if self.orders.write().await.remove(&id.0).is_none() {
@@ -293,20 +336,20 @@ impl LiquidityProvider for FixBridgeLp {
         self.emit_fix("OUT", &status_req);
 
         let guard = self.orders.read().await;
-        let Some((ord, lp_oid, px)) = guard.get(&id.0) else {
+        let Some(rec) = guard.get(&id.0) else {
             return Err(LpError::UnknownOrder {
                 lp_id: self.lp_id.clone(),
                 cl_ord_id: id.0.clone(),
             });
         };
-        if matches!(ord.order_type, OrderType::Market) {
+        if matches!(rec.order.order_type, OrderType::Market) {
             let _ = self.tx.send(LpEvent::OrderFill {
                 lp_id: self.lp_id.clone(),
                 cl_ord_id: id.clone(),
-                lp_order_id: lp_oid.clone(),
+                lp_order_id: rec.lp_order_id.clone(),
                 exec_id: format!("fix_stat_{}", Uuid::new_v4().simple()),
-                fill_volume: ord.volume,
-                fill_price: *px,
+                fill_volume: rec.order.volume,
+                fill_price: rec.fill_price,
                 leaves_qty: Decimal::ZERO,
                 timestamp: Utc::now(),
             });
@@ -314,7 +357,7 @@ impl LiquidityProvider for FixBridgeLp {
             let _ = self.tx.send(LpEvent::OrderAccepted {
                 lp_id: self.lp_id.clone(),
                 cl_ord_id: id.clone(),
-                lp_order_id: lp_oid.clone(),
+                lp_order_id: rec.lp_order_id.clone(),
                 timestamp: Utc::now(),
             });
         }

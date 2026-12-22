@@ -203,7 +203,9 @@ impl SimulatorLp {
                     if let Some(entry) = book_guard.get_mut(sym.as_str()) {
                         let delta_units: i32 = rng.gen_range(-2..=2);
                         let delta = entry.pip_step * Decimal::from(delta_units);
-                        entry.mid = (entry.mid + delta).max(entry.pip_step).round_dp(entry.digits);
+                        entry.mid = (entry.mid + delta)
+                            .max(entry.pip_step)
+                            .round_dp(entry.digits);
                         let bid = (entry.mid - entry.half_spread).round_dp(entry.digits);
                         let ask = (entry.mid + entry.half_spread).round_dp(entry.digits);
                         let _ = tx.send(LpEvent::Quote(LpQuote {
@@ -393,7 +395,8 @@ impl LiquidityProvider for SimulatorLp {
                         timestamp: Utc::now(),
                     });
                     if remaining > Decimal::ZERO {
-                        tokio::time::sleep(std::time::Duration::from_millis(delay_ms.max(10))).await;
+                        tokio::time::sleep(std::time::Duration::from_millis(delay_ms.max(10)))
+                            .await;
                         if let Some(rec) = orders_map.write().await.get_mut(&cl_ord_id.0) {
                             rec.filled_volume = volume;
                             rec.status_resolved = true;
@@ -508,7 +511,7 @@ mod tests {
         let mut rx = lp.events();
         lp.connect().await?;
         let eurusd = Symbol::new("EURUSD").unwrap_or_else(|_| unreachable!());
-        lp.subscribe(&[eurusd.clone()]).await?;
+        lp.subscribe(std::slice::from_ref(&eurusd)).await?;
 
         let order = LpOrder {
             cl_ord_id: ClOrdId("cli_test_1".into()),
@@ -526,13 +529,13 @@ mod tests {
         let mut fill_count = 0;
         let mut total_filled = Decimal::ZERO;
         for _ in 0..20 {
-            if let Ok(evt) = tokio::time::timeout(std::time::Duration::from_millis(100), rx.recv()).await {
-                if let Ok(LpEvent::OrderFill { fill_volume, .. }) = evt {
-                    fill_count += 1;
-                    total_filled += fill_volume;
-                    if total_filled >= dec!(1.00) {
-                        break;
-                    }
+            if let Ok(Ok(LpEvent::OrderFill { fill_volume, .. })) =
+                tokio::time::timeout(std::time::Duration::from_millis(100), rx.recv()).await
+            {
+                fill_count += 1;
+                total_filled += fill_volume;
+                if total_filled >= dec!(1.00) {
+                    break;
                 }
             }
         }
