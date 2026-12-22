@@ -22,10 +22,21 @@ import {
   type RiskLimitsDto,
   type RoutingSnapshotDto,
 } from "@forex/api-client";
+import { BrandLogo } from "./BrandLogo";
 
-const API_BASE =
-  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_URL ||
-  "http://127.0.0.1:8080";
+const API_BASE = (() => {
+  const envUrl = (import.meta as unknown as { env?: Record<string, string> }).env
+    ?.VITE_API_URL;
+  if (envUrl) return envUrl.replace(/\/$/, "");
+  if (typeof window !== "undefined") {
+    const { hostname, port, origin } = window.location;
+    if ((hostname === "localhost" || hostname === "127.0.0.1") && port !== "80" && port !== "") {
+      return "http://127.0.0.1:8080";
+    }
+    return origin;
+  }
+  return "http://127.0.0.1:8080";
+})();
 
 const client = new ForexApiClient(API_BASE);
 
@@ -137,15 +148,7 @@ export function App() {
           style={{ width: 390, padding: 24, display: "flex", flexDirection: "column", gap: 12 }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Shield size={24} color="#38bdf8" />
-            <div>
-              <div style={{ fontSize: 16, fontWeight: 700 }}>
-                Diin Forex Admin Panel
-              </div>
-              <div style={{ fontSize: 11, color: "var(--muted)" }}>
-                Risk Desk, LP Routing &amp; Compliance Control
-              </div>
-            </div>
+            <BrandLogo size={32} subtitle="Risk Desk, LP Routing & Compliance" />
           </div>
 
           {loginError && (
@@ -209,8 +212,7 @@ export function App() {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <Activity size={20} color="#38bdf8" />
-          <strong style={{ fontSize: 15 }}>Diin Forex Risk &amp; Operations Console</strong>
+          <BrandLogo size={28} />
           {risk?.kill_switch_active ? (
             <span className="pill pill-bad">KILL SWITCH ENGAGED</span>
           ) : (

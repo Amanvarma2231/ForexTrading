@@ -1,6 +1,11 @@
-import { useState } from "react";
-import { AlertTriangle, Star } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, Search, Star } from "lucide-react";
 import { useTerminalStore } from "../store";
+
+type Category = "all" | "favs" | "majors" | "crosses" | "metals" | "inr";
+
+const MAJORS = new Set(["EURUSD", "GBPUSD", "USDJPY", "USDCHF", "USDCAD", "AUDUSD", "NZDUSD"]);
+const METALS = new Set(["XAUUSD", "XAGUSD"]);
 
 export function MarketWatch() {
   const instruments = useTerminalStore((s) => s.instruments);
@@ -9,30 +14,87 @@ export function MarketWatch() {
   const setSelectedSymbol = useTerminalStore((s) => s.setSelectedSymbol);
   const favourites = useTerminalStore((s) => s.favourites);
   const toggleFavourite = useTerminalStore((s) => s.toggleFavourite);
-  const [onlyFavs, setOnlyFavs] = useState(false);
 
-  const visible = instruments.filter(
-    (inst) => !onlyFavs || favourites.includes(inst.symbol),
-  );
+  const [category, setCategory] = useState<Category>("all");
+  const [search, setSearch] = useState("");
+  const prevBidRef = useRef<Record<string, number>>({});
+  const [flashDir, setFlashDir] = useState<Record<string, "up" | "down">>({});
+
+  useEffect(() => {
+    const nextFlash: Record<string, "up" | "down"> = {};
+    for (const [sym, q] of Object.entries(quotes)) {
+      const bidNum = Number(q.bid);
+      const prev = prevBidRef.current[sym];
+      if (prev !== undefined && bidNum !== prev) {
+        nextFlash[sym] = bidNum > prev ? "up" : "down";
+      }
+      prevBidRef.current[sym] = bidNum;
+    }
+    if (Object.keys(nextFlash).length > 0) {
+      setFlashDir((f) => ({ ...f, ...nextFlash }));
+    }
+  }, [quotes]);
+
+  const query = search.trim().toUpperCase();
+  const visible = instruments.filter((inst) => {
+    if (query && !inst.symbol.includes(query) && !inst.description.toUpperCase().includes(query)) {
+      return false;
+    }
+    if (category === "favs") return favourites.includes(inst.symbol);
+    if (category === "majors") return MAJORS.has(inst.symbol);
+    if (category === "metals") return METALS.has(inst.symbol);
+    if (category === "inr") return inst.symbol.endsWith("INR");
+    if (category === "crosses") {
+      return !MAJORS.has(inst.symbol) && !METALS.has(inst.symbol) && !inst.symbol.endsWith("INR");
+    }
+    return true;
+  });
 
   return (
     <div className="panel">
-      <div className="panel-header">
-        <span>Market Watch</span>
-        <button
-          className="btn"
-          style={{
-            padding: "2px 7px",
-            fontSize: 11,
-            borderColor: onlyFavs ? "var(--warn)" : undefined,
-            color: onlyFavs ? "#fbbf24" : undefined,
-          }}
-          onClick={() => setOnlyFavs((v) => !v)}
-          title="Filter favourite pairs"
-        >
-          <Star size={11} fill={onlyFavs ? "#fbbf24" : "none"} />
-          Favs
-        </button>
+      <div className="panel-header" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <span>Market Watch ({visible.length})</span>
+          <div style={{ position: "relative", width: 125 }}>
+            <Search
+              size={11}
+              style={{ position: "absolute", left: 7, top: "50%", transform: "translateY(-50%)", color: "var(--text-3)" }}
+            />
+            <input
+              className="input"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Filter pair..."
+              style={{ padding: "3px 6px 3px 22px", fontSize: 11 }}
+            />
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
+          {(
+            [
+              ["all", "All"],
+              ["favs", "★"],
+              ["majors", "Majors"],
+              ["crosses", "Crosses"],
+              ["metals", "Metals"],
+              ["inr", "INR"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              className="btn"
+              onClick={() => setCategory(key)}
+              style={{
+                padding: "2px 6px",
+                fontSize: 10,
+                borderColor: category === key ? "var(--accent)" : undefined,
+                background: category === key ? "rgba(56,189,248,0.16)" : undefined,
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="panel-body">
         <table>
@@ -49,6 +111,7 @@ export function MarketWatch() {
               const q = quotes[inst.symbol];
               const isSelected = selectedSymbol === inst.symbol;
               const isFav = favourites.includes(inst.symbol);
+              const dir = flashDir[inst.symbol];
               const stale =
                 q?.stale ||
                 (q ? Date.now() - Date.parse(q.timestamp) > 2500 : false);
@@ -60,7 +123,7 @@ export function MarketWatch() {
                   style={{
                     cursor: "pointer",
                     background: isSelected
-                      ? "rgba(56, 189, 248, 0.13)"
+                      ? "rgba(56, 189, 248, 0.14)"
                       : undefined,
                   }}
                 >
@@ -101,10 +164,22 @@ export function MarketWatch() {
                       </div>
                     </div>
                   </td>
-                  <td className="mono" style={{ color: "var(--sell)" }}>
+                  <td
+                    className="mono"
+                    style={{
+                      color: dir === "up" ? "var(--buy)" : dir === "down" ? "var(--sell)" : "var(--text-1)",
+                      fontWeight: 600,
+                    }}
+                  >
                     {q ? q.bid : "—"}
                   </td>
-                  <td className="mono" style={{ color: "var(--buy)" }}>
+                  <td
+                    className="mono"
+                    style={{
+                      color: dir === "up" ? "var(--buy)" : dir === "down" ? "var(--sell)" : "var(--text-1)",
+                      fontWeight: 600,
+                    }}
+                  >
                     {q ? q.ask : "—"}
                   </td>
                   <td className="mono" style={{ color: "var(--text-2)" }}>

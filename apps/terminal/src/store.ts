@@ -32,9 +32,19 @@ export interface IndicatorConfig {
   macd: boolean;
 }
 
-const API_BASE =
-  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_URL ||
-  "http://127.0.0.1:8080";
+const API_BASE = (() => {
+  const envUrl = (import.meta as unknown as { env?: Record<string, string> }).env
+    ?.VITE_API_URL;
+  if (envUrl) return envUrl.replace(/\/$/, "");
+  if (typeof window !== "undefined") {
+    const { hostname, port, origin } = window.location;
+    if ((hostname === "localhost" || hostname === "127.0.0.1") && port !== "80" && port !== "") {
+      return "http://127.0.0.1:8080";
+    }
+    return origin;
+  }
+  return "http://127.0.0.1:8080";
+})();
 
 export const apiClient = new ForexApiClient(API_BASE);
 

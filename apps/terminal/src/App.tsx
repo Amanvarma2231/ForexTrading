@@ -1,12 +1,41 @@
 import { useEffect, useState } from "react";
-import { Activity, Laptop, LayoutGrid, LogOut, ShieldAlert, Wifi, WifiOff } from "lucide-react";
+import { Globe2, Laptop, LayoutGrid, LogOut, ShieldAlert, Volume2, VolumeX, Wifi, WifiOff } from "lucide-react";
 import { type LayoutPreset, useTerminalStore } from "./store";
+import { BrandLogo } from "./components/BrandLogo";
 import { LoginScreen } from "./components/LoginScreen";
 import { MarketWatch } from "./components/MarketWatch";
 import { TradingChart } from "./components/TradingChart";
 import { OrderTicket } from "./components/OrderTicket";
 import { Blotter } from "./components/Blotter";
 import { SessionsModal } from "./components/SessionsModal";
+
+const TIMEZONES = [
+  { label: "UTC", tz: "UTC" },
+  { label: "IST (Mumbai)", tz: "Asia/Kolkata" },
+  { label: "London", tz: "Europe/London" },
+  { label: "New York", tz: "America/New_York" },
+  { label: "Tokyo", tz: "Asia/Tokyo" },
+];
+
+function playFillChime() {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    gain.gain.setValueAtTime(0.05, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.16);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.16);
+  } catch {
+    // Ignore audio context block
+  }
+}
 
 export function App() {
   const profile = useTerminalStore((s) => s.profile);
@@ -22,9 +51,38 @@ export function App() {
   const logout = useTerminalStore((s) => s.logout);
 
   const [showSessions, setShowSessions] = useState(false);
+  const [timezone, setTimezone] = useState("UTC");
+  const [clock, setClock] = useState("");
+  const [soundOn, setSoundOn] = useState(true);
   const [sideTrigger, setSideTrigger] = useState<{ side: "buy" | "sell"; seq: number } | null>(
     null,
   );
+
+  useEffect(() => {
+    const updateClock = () => {
+      try {
+        const formatted = new Intl.DateTimeFormat("en-GB", {
+          timeZone: timezone,
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false,
+        }).format(new Date());
+        setClock(formatted);
+      } catch {
+        setClock(new Date().toISOString().slice(11, 19));
+      }
+    };
+    updateClock();
+    const id = window.setInterval(updateClock, 1000);
+    return () => clearInterval(id);
+  }, [timezone]);
+
+  useEffect(() => {
+    if (soundOn && alerts[0]?.code === "ORDER_FILLED") {
+      playFillChime();
+    }
+  }, [alerts, soundOn]);
 
   // Global keyboard shortcuts (B = Buy, S = Sell, Esc = Close modal)
   useEffect(() => {
@@ -64,8 +122,7 @@ export function App() {
 
       <header className="top-nav no-print">
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <Activity size={18} color="#38bdf8" />
-          <strong style={{ fontSize: 15 }}>Diin Forex Terminal</strong>
+          <BrandLogo size={28} />
           <span className="badge badge-demo">{account?.mode ?? "demo"}</span>
           {account?.kill_switch_active && (
             <span className="badge badge-sell">KILL SWITCH ACTIVE</span>
@@ -153,6 +210,34 @@ export function App() {
               <option value="scalper">Scalper Wide</option>
             </select>
           </div>
+
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+            <Globe2 size={13} color="#94a3b8" />
+            <select
+              value={timezone}
+              onChange={(e) => setTimezone(e.target.value)}
+              style={{ width: 108, padding: "4px 6px", fontSize: 11 }}
+              title="Display Timezone"
+            >
+              {TIMEZONES.map((z) => (
+                <option key={z.tz} value={z.tz}>
+                  {z.label}
+                </option>
+              ))}
+            </select>
+            <span className="mono" style={{ fontSize: 11, color: "var(--text-2)", minWidth: 56 }}>
+              {clock}
+            </span>
+          </div>
+
+          <button
+            className="btn"
+            onClick={() => setSoundOn((v) => !v)}
+            title={soundOn ? "Mute sound chimes" : "Enable fill chimes"}
+            style={{ padding: "5px 7px" }}
+          >
+            {soundOn ? <Volume2 size={13} /> : <VolumeX size={13} />}
+          </button>
 
           <button className="btn" onClick={() => setShowSessions(true)}>
             <Laptop size={13} /> Sessions

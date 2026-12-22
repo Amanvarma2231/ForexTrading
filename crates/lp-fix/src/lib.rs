@@ -41,6 +41,14 @@ impl FixBridgeLp {
         book.insert("XAUUSD".to_string(), (dec!(2648.55), dec!(0.20), 2));
         book.insert("EURGBP".to_string(), (dec!(0.85512), dec!(0.00004), 5));
         book.insert("AUDUSD".to_string(), (dec!(0.65421), dec!(0.00004), 5));
+        book.insert("USDCHF".to_string(), (dec!(0.88419), dec!(0.00004), 5));
+        book.insert("USDCAD".to_string(), (dec!(1.41248), dec!(0.00005), 5));
+        book.insert("NZDUSD".to_string(), (dec!(0.59182), dec!(0.00005), 5));
+        book.insert("EURJPY".to_string(), (dec!(165.302), dec!(0.007), 3));
+        book.insert("GBPJPY".to_string(), (dec!(193.288), dec!(0.009), 3));
+        book.insert("XAGUSD".to_string(), (dec!(30.452), dec!(0.012), 3));
+        book.insert("USDINR".to_string(), (dec!(84.918), dec!(0.006), 3));
+        book.insert("EURINR".to_string(), (dec!(92.102), dec!(0.010), 3));
 
         Self {
             lp_id: lp_id.into(),

@@ -14,11 +14,17 @@ pub struct ServerConfig {
 
 impl ServerConfig {
     pub fn from_env() -> Self {
-        let host = env::var("SERVER_HOST").unwrap_or_else(|_| "127.0.0.1".to_string());
-        let port = env::var("SERVER_PORT")
+        let port = env::var("PORT")
             .ok()
+            .or_else(|| env::var("SERVER_PORT").ok())
             .and_then(|v| v.parse::<u16>().ok())
             .unwrap_or(8080);
+        let default_host = if env::var("PORT").is_ok() {
+            "0.0.0.0"
+        } else {
+            "127.0.0.1"
+        };
+        let host = env::var("SERVER_HOST").unwrap_or_else(|_| default_host.to_string());
         let demo_mode_enforced = env::var("DEMO_MODE")
             .map(|v| v.to_ascii_lowercase() != "false")
             .unwrap_or(true);

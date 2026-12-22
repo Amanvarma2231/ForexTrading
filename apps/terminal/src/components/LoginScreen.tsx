@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { ShieldCheck, Lock, KeyRound } from "lucide-react";
+import { Globe2, Lock, KeyRound } from "lucide-react";
 import { apiClient, useTerminalStore } from "../store";
+import { BrandLogo } from "./BrandLogo";
 
 export function LoginScreen() {
   const bootstrapSession = useTerminalStore((s) => s.bootstrapSession);
@@ -64,18 +65,23 @@ export function LoginScreen() {
     >
       <div
         className="panel"
-        style={{ width: "100%", maxWidth: 420, padding: 24, gap: 16 }}
+        style={{
+          width: "100%",
+          maxWidth: 440,
+          padding: 26,
+          gap: 16,
+          boxShadow: "0 24px 60px rgba(0, 0, 0, 0.55)",
+          background: "linear-gradient(180deg, #111927 0%, #0c121d 100%)",
+        }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <ShieldCheck size={28} color="#38bdf8" />
-          <div>
-            <div style={{ fontSize: 18, fontWeight: 700 }}>
-              Diin Forex Terminal
-            </div>
-            <div style={{ fontSize: 11, color: "var(--text-2)" }}>
-              Institutional Multi-LP Execution Desk
-            </div>
-          </div>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <BrandLogo size={36} subtitle="Global Multi-LP Execution Terminal" />
+          <span
+            className="badge badge-demo"
+            style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+          >
+            <Globe2 size={11} /> GLOBAL DEMO
+          </span>
         </div>
 
         <div

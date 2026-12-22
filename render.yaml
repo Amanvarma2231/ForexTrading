@@ -1,0 +1,43 @@
+# Render Blueprint for Global Deployment (Backend + PostgreSQL + Terminal + Admin)
+services:
+  - type: web
+    name: diinfx-server
+    runtime: docker
+    dockerfilePath: ./infra/Dockerfile.server
+    plan: starter
+    healthCheckPath: /healthz
+    envVars:
+      - key: SERVER_HOST
+        value: 0.0.0.0
+      - key: DEMO_MODE
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: diinfx-db
+          property: connectionString
+
+  - type: web
+    name: diinfx-terminal
+    runtime: static
+    buildCommand: corepack enable && pnpm install && pnpm --filter @forex/terminal build
+    staticPublishPath: apps/terminal/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+  - type: web
+    name: diinfx-admin
+    runtime: static
+    buildCommand: corepack enable && pnpm install && pnpm --filter @forex/admin build
+    staticPublishPath: apps/admin/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+databases:
+  - name: diinfx-db
+    plan: free

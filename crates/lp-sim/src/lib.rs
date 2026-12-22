@@ -122,6 +122,26 @@ impl SimulatorLp {
                 digits: 5,
             },
         );
+        for (sym, mid, hs, ps, dg) in [
+            ("USDCHF", dec!(0.88420), dec!(0.00005), dec!(0.00003), 5),
+            ("USDCAD", dec!(1.41250), dec!(0.00006), dec!(0.00003), 5),
+            ("NZDUSD", dec!(0.59180), dec!(0.00006), dec!(0.00003), 5),
+            ("EURJPY", dec!(165.300), dec!(0.008), dec!(0.010), 3),
+            ("GBPJPY", dec!(193.290), dec!(0.010), dec!(0.012), 3),
+            ("XAGUSD", dec!(30.450), dec!(0.015), dec!(0.020), 3),
+            ("USDINR", dec!(84.920), dec!(0.008), dec!(0.005), 3),
+            ("EURINR", dec!(92.100), dec!(0.012), dec!(0.007), 3),
+        ] {
+            initial_book.insert(
+                sym.to_string(),
+                SimBookPrice {
+                    mid,
+                    half_spread: hs,
+                    pip_step: ps,
+                    digits: dg,
+                },
+            );
+        }
 
         Self {
             config: Arc::new(RwLock::new(config)),

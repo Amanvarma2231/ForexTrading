@@ -280,6 +280,45 @@ th {
   border-left-color: var(--warn);
 }
 
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-0);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3b5278;
+}
+
+@media (max-width: 1120px) {
+  .terminal-shell {
+    height: auto;
+    min-height: 100vh;
+    overflow: auto;
+  }
+  .top-nav {
+    flex-wrap: wrap;
+  }
+  .account-strip {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .workspace-grid.institutional,
+  .workspace-grid.chart_focus,
+  .workspace-grid.scalper {
+    grid-template-columns: 1fr;
+    grid-template-rows: 280px 420px auto 300px;
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;

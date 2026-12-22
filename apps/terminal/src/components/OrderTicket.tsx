@@ -189,6 +189,26 @@ export function OrderTicket({
           </label>
         </div>
 
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 4 }}>
+          {["0.01", "0.05", "0.10", "0.50", "1.00"].map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              className="btn mono"
+              onClick={() => setVolume(preset)}
+              style={{
+                justifyContent: "center",
+                padding: "3px 4px",
+                fontSize: 10,
+                borderColor: volume === preset ? "var(--accent)" : undefined,
+                background: volume === preset ? "rgba(56,189,248,0.16)" : undefined,
+              }}
+            >
+              {preset}
+            </button>
+          ))}
+        </div>
+
         {(orderType === "limit" || orderType === "stop_limit") && (
           <label>
             <div style={{ fontSize: 11, color: "var(--text-2)", marginBottom: 3 }}>

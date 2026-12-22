@@ -157,11 +157,13 @@ pub fn quote_to_usd_rate(symbol: &str, current_mid: Decimal) -> Decimal {
         Decimal::ONE
     } else if symbol.starts_with("USD") && current_mid > Decimal::ZERO {
         Decimal::ONE / current_mid
-    } else if symbol == "EURGBP" {
-        // Approximate cross conversion fallback when GBPUSD isn't passed directly
-        dec!(1.27)
     } else {
-        Decimal::ONE
+        match symbol {
+            "EURGBP" => dec!(1.27),
+            "EURJPY" | "GBPJPY" => dec!(1) / dec!(152.40),
+            "EURINR" => dec!(1) / dec!(84.90),
+            _ => Decimal::ONE,
+        }
     }
 }
 
