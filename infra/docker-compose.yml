@@ -1,0 +1,59 @@
+services:
+  timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_dev_password
+      POSTGRES_DB: forex_platform
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../services/server/migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+
+  server:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.server
+    environment:
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: 8080
+      DEMO_MODE: "true"
+      DATABASE_URL: postgres://postgres:postgres_dev_password@timescaledb:5432/forex_platform
+      JWT_SECRET: dev-docker-secret-change-in-production-32bytes
+    ports:
+      - "8080:8080"
+    depends_on:
+      - timescaledb
+
+  admin:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.admin
+    ports:
+      - "5174:80"
+    depends_on:
+      - server
+
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      - server
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+
+volumes:
+  pgdata:

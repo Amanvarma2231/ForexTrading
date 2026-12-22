@@ -1,0 +1,20 @@
+[package]
+name = "forex-terminal-tauri"
+version = "0.1.0"
+edition = "2021"
+authors = ["Diin Technologies Pvt. Ltd."]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+forex-protocol = { path = "../../../crates/protocol" }
+futures-util = "0.3"
+keyring = "3"
+reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tauri = { version = "2", features = [] }
+tokio = { version = "1.42", features = ["full"] }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+tracing = "0.1"

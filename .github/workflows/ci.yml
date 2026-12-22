@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy strict lints
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Run Rust unit & integration tests
+        run: cargo test --workspace
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile || pnpm install
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  openapi-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate OpenAPI 3.1 JSON structure
+        run: node -e "const fs=require('fs');const s=JSON.parse(fs.readFileSync('docs/openapi.json','utf8'));if(!s.openapi.startsWith('3.1')||!s.paths['/api/v1/orders'])process.exit(1);"

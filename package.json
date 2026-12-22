@@ -1,0 +1,16 @@
+{
+  "name": "forex-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Diin Forex Trading Terminal (Rust + Tauri + React + Axum)",
+  "scripts": {
+    "dev:terminal": "pnpm --filter @forex/terminal dev",
+    "dev:admin": "pnpm --filter @forex/admin dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}

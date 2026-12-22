@@ -1,0 +1,30 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "title": "Diin Forex Platform Operations",
+  "schemaVersion": 39,
+  "version": 1,
+  "panels": [
+    {
+      "id": 1,
+      "title": "Orders Submitted (Total)",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 0 },
+      "targets": [{ "expr": "forex_orders_submitted_total", "refId": "A" }]
+    },
+    {
+      "id": 2,
+      "title": "Quotes Broadcast Rate (/s)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 0 },
+      "targets": [{ "expr": "rate(forex_quotes_broadcast_total[1m])", "refId": "A" }]
+    },
+    {
+      "id": 3,
+      "title": "WebSocket Connections",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 0 },
+      "targets": [{ "expr": "forex_ws_connections_total", "refId": "A" }]
+    }
+  ]
+}

@@ -1,0 +1,226 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Diin Forex Trading Platform API",
+    "version": "1.0.0",
+    "description": "Public versioned REST + WebSocket API for Desktop Terminal (Tauri), Mobile App, and Web Admin Panel. Demo accounts only pending RBI ETP Directions 2025 compliance clearance."
+  },
+  "servers": [
+    { "url": "http://127.0.0.1:8080", "description": "Local Axum Backend" }
+  ],
+  "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "summary": "Sign in with email and password",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/LoginRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tokens or 2FA challenge",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/LoginResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/2fa": {
+      "post": {
+        "summary": "Verify TOTP 2FA challenge",
+        "responses": { "200": { "description": "Access and refresh tokens" } }
+      }
+    },
+    "/api/v1/auth/2fa/enroll": {
+      "post": {
+        "summary": "Generate TOTP secret and otpauth URI for 2FA setup",
+        "responses": { "200": { "description": "2FA secret & URI" } }
+      }
+    },
+    "/api/v1/auth/2fa/confirm": {
+      "post": {
+        "summary": "Confirm TOTP code to activate 2FA on account",
+        "responses": { "200": { "description": "2FA activated" } }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "summary": "Rotate refresh token and issue new access token",
+        "responses": { "200": { "description": "Rotated tokens" } }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "summary": "Revoke active session",
+        "responses": { "200": { "description": "Logged out" } }
+      }
+    },
+    "/api/v1/me": {
+      "get": {
+        "summary": "Get authenticated user profile and compliance banner",
+        "responses": { "200": { "description": "Profile" } }
+      }
+    },
+    "/api/v1/sessions": {
+      "get": {
+        "summary": "List active device sessions",
+        "responses": { "200": { "description": "Active sessions" } }
+      }
+    },
+    "/api/v1/sessions/{id}": {
+      "delete": {
+        "summary": "Remote logout of a device session",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Session revoked" } }
+      }
+    },
+    "/api/v1/instruments": {
+      "get": {
+        "summary": "List tradeable instruments with contract specs",
+        "responses": { "200": { "description": "Instruments" } }
+      }
+    },
+    "/api/v1/quotes": {
+      "get": {
+        "summary": "Snapshot of latest aggregated quotes",
+        "responses": { "200": { "description": "Quotes" } }
+      }
+    },
+    "/api/v1/candles": {
+      "get": {
+        "summary": "OHLCV historical candles (M1 to D1)",
+        "parameters": [
+          { "name": "symbol", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "timeframe", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "Candles" } }
+      }
+    },
+    "/api/v1/orders/preview": {
+      "post": {
+        "summary": "Pre-trade margin, pip value, and cost check",
+        "responses": { "200": { "description": "Margin preview" } }
+      }
+    },
+    "/api/v1/orders": {
+      "post": {
+        "summary": "Place order (requires Idempotency-Key header)",
+        "parameters": [
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PlaceOrderRequest" }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Order accepted",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PlaceOrderAcceptedResponse" }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List account orders",
+        "responses": { "200": { "description": "Orders" } }
+      }
+    },
+    "/api/v1/orders/{id}": {
+      "get": { "summary": "Get single order", "responses": { "200": { "description": "Order" } } },
+      "patch": { "summary": "Modify pending order SL/TP or price", "responses": { "200": { "description": "Order modified" } } },
+      "delete": { "summary": "Cancel working order", "responses": { "200": { "description": "Order cancelled" } } }
+    },
+    "/api/v1/positions": {
+      "get": { "summary": "List open positions", "responses": { "200": { "description": "Positions" } } }
+    },
+    "/api/v1/positions/{id}": {
+      "patch": { "summary": "Modify position SL/TP", "responses": { "200": { "description": "Updated position" } } }
+    },
+    "/api/v1/positions/{id}/close": {
+      "post": { "summary": "Close position (full or partial)", "responses": { "200": { "description": "Position closed" } } }
+    },
+    "/api/v1/positions/close-all": {
+      "post": { "summary": "Close all open positions", "responses": { "200": { "description": "All closed" } } }
+    },
+    "/api/v1/account": {
+      "get": { "summary": "Account balance, equity, margin, and mode", "responses": { "200": { "description": "Account" } } }
+    },
+    "/api/v1/history": {
+      "get": { "summary": "Execution history", "responses": { "200": { "description": "Executions" } } }
+    },
+    "/api/v1/statements": {
+      "get": { "summary": "Account statement (JSON or format=csv)", "responses": { "200": { "description": "Statement" } } }
+    },
+    "/api/v1/devices/push-token": {
+      "post": { "summary": "Register mobile push notification token", "responses": { "200": { "description": "Registered" } } }
+    },
+    "/api/v1/ws": {
+      "get": { "summary": "WebSocket stream (quotes, orders, positions, account, alerts)", "responses": { "101": { "description": "Switching Protocols" } } }
+    }
+  },
+  "components": {
+    "schemas": {
+      "LoginRequest": {
+        "type": "object",
+        "required": ["email", "password", "device_name", "platform"],
+        "properties": {
+          "email": { "type": "string" },
+          "password": { "type": "string" },
+          "device_name": { "type": "string" },
+          "platform": { "type": "string" }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "required": ["requires_2fa"],
+        "properties": {
+          "requires_2fa": { "type": "boolean" },
+          "challenge_token": { "type": "string" },
+          "access_token": { "type": "string" },
+          "refresh_token": { "type": "string" },
+          "expires_in": { "type": "integer" },
+          "session_id": { "type": "string" }
+        }
+      },
+      "PlaceOrderRequest": {
+        "type": "object",
+        "required": ["symbol", "side", "type", "volume"],
+        "properties": {
+          "symbol": { "type": "string", "example": "EURUSD" },
+          "side": { "type": "string", "enum": ["buy", "sell"] },
+          "type": { "type": "string", "enum": ["market", "limit", "stop", "stop_limit"] },
+          "volume": { "type": "string", "example": "0.10", "description": "Decimal string" },
+          "time_in_force": { "type": "string", "enum": ["GTC", "IOC", "FOK", "DAY"] },
+          "limit_price": { "type": "string" },
+          "stop_price": { "type": "string" },
+          "max_slippage_points": { "type": "integer" },
+          "stop_loss": { "type": "string" },
+          "take_profit": { "type": "string" }
+        }
+      },
+      "PlaceOrderAcceptedResponse": {
+        "type": "object",
+        "required": ["order_id", "status"],
+        "properties": {
+          "order_id": { "type": "string" },
+          "status": { "type": "string" }
+        }
+      }
+    }
+  }
+}
